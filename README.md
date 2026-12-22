@@ -1,0 +1,78 @@
+# Personal Learning System
+
+A production-oriented personal productivity and learning management monorepo with a web application, Android mobile application, shared Express/MongoDB backend, and reusable workspace packages.
+
+## Monorepo Structure
+
+```text
+personal-learning-system/
+├── apps/
+│   ├── web/        # React + Vite + TypeScript + Tailwind CSS
+│   ├── mobile/     # React Native + Expo + Expo Router
+│   └── server/     # Node.js + Express + TypeScript + MongoDB
+├── packages/
+│   ├── shared-types/       # Common TypeScript types and interfaces
+│   ├── shared-validation/  # Shared Zod schemas
+│   ├── api-client/         # Typed HTTP client for web & mobile
+│   ├── shared-utils/       # Pure cross-platform utility functions
+│   └── config/             # Shared constants and environment helpers
+├── docs/           # Architecture, database, API, and roadmap docs
+└── AGENTS.md       # Engineering standards and instructions for agents
+```
+
+## Prerequisites
+
+- **Node.js** `>= 20.0.0`
+- **pnpm** `>= 9.0.0`
+- **MongoDB** (local instance or MongoDB Atlas URI)
+- **Android Studio / Expo Go** (for running the mobile app on Android)
+
+## Quick Start
+
+1. **Install dependencies**
+
+   ```bash
+   pnpm install
+   ```
+
+2. **Configure environment variables**
+
+   Copy `apps/server/.env.example` to `apps/server/.env` and update values as needed.
+
+3. **Build shared packages & run development servers**
+
+   ```bash
+   pnpm dev:server   # Starts backend on http://localhost:4000
+   pnpm dev:web      # Starts web app on http://localhost:5173
+   pnpm dev:mobile   # Starts Expo dev server
+   ```
+
+   Or run web + backend together:
+
+   ```bash
+   pnpm dev
+   ```
+
+## Available Root Scripts
+
+| Command | Description |
+| --- | --- |
+| `pnpm dev` | Run web and backend in development mode |
+| `pnpm dev:all` | Run all apps (web, mobile, server) in development mode |
+| `pnpm dev:web` | Run the web application |
+| `pnpm dev:mobile` | Run the Expo mobile application |
+| `pnpm dev:server` | Run the Express backend server |
+| `pnpm build` | Build all packages and apps |
+| `pnpm test` | Run all test suites |
+| `pnpm lint` | Run ESLint across the workspace |
+| `pnpm typecheck` | Run TypeScript type checking across the workspace |
+| `pnpm format` | Format files with Prettier |
+| `pnpm format:check` | Check formatting with Prettier |
+
+## Documentation
+
+- [Architecture](docs/architecture.md)
+- [Database Schema](docs/database-schema.md)
+- [API Design](docs/api-design.md)
+- [Development Roadmap](docs/development-roadmap.md)
+- [Agent Guidelines](AGENTS.md)

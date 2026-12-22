@@ -1,0 +1,23 @@
+{
+  "expo": {
+    "name": "Personal Learning System",
+    "slug": "personal-learning-system",
+    "version": "0.1.0",
+    "scheme": "pls",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "android": {
+      "package": "com.pls.mobile",
+      "adaptiveIcon": {
+        "backgroundColor": "#0f172a"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-status-bar"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
