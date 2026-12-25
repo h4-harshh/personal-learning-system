@@ -52,7 +52,13 @@ Personal Learning System uses a **monorepo** managed by `pnpm` workspaces and `T
 
 1. Clients (`@pls/web`, `@pls/mobile`) call endpoints via `@pls/api-client`.
 2. Requests target `/api/v1/*` on `@pls/server`.
-3. `@pls/server` validates inputs with `@pls/shared-validation`, authenticates protected routes via JWT Bearer tokens (`authenticate` middleware), executes business logic in `services/`, persists to MongoDB via `repositories/` and `models/`, and returns a standardized `ApiResponse<T>` or `ApiErrorResponse` defined in `@pls/shared-types`.
+3. `@pls/server` validates inputs with `@pls/shared-validation`, authenticates protected routes via JWT Bearer tokens (`authenticate` middleware), executes business logic in `services/` (enforcing user ownership and cross-entity relationship invariants), persists to MongoDB via `repositories/` and `models/`, and returns a standardized `ApiResponse<T>` or `ApiErrorResponse` defined in `@pls/shared-types`.
+
+### Core Productivity Entity Relationships
+
+- **Tasks** are independent entities that can be linked to multiple **Folders**, **Tags**, and **RoadmapNodes**.
+- **RoadmapNodes** are independent hierarchical entities (`section` → `topic` → `subtopic`) stored as flat documents with `parentId` references and assembled into trees on read. Linking a task to a roadmap node never creates a duplicate task.
+- **Notes** are independent Markdown entities that must be linked to at least a **Task**, a **RoadmapNode**, or both.
 
 ## 5. Authentication & Token Lifecycle
 

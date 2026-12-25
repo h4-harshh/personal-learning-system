@@ -51,6 +51,57 @@ All `/api/v1/users/*` endpoints require `Authorization: Bearer <token>`.
 - `GET /api/v1/users/preferences` — Get current user preferences.
 - `PATCH /api/v1/users/preferences` — Update permitted preference fields (`timezone`, `theme`, `revisionIntervals`, `dailySummaryEnabled`, `dailySummaryTime`, `notificationsEnabled`). Unknown fields are rejected (`400 VALIDATION_ERROR`).
 
+### Folders (`/api/v1/folders`)
+
+- `GET /api/v1/folders` — List folders (`?tree=true` returns nested `FolderTreeNode[]`).
+- `POST /api/v1/folders` — Create a folder (validates `parentId` ownership).
+- `GET /api/v1/folders/:id` — Get folder by ID.
+- `PATCH /api/v1/folders/:id` — Update folder (prevents self-parenting and circular hierarchies).
+- `DELETE /api/v1/folders/:id` — Delete folder safely (reparents children, unlinks from tasks).
+
+### Tags (`/api/v1/tags`)
+
+- `GET /api/v1/tags` — List user tags.
+- `POST /api/v1/tags` — Create tag (normalizes name, enforces per-user uniqueness).
+- `PATCH /api/v1/tags/:id` — Update tag.
+- `DELETE /api/v1/tags/:id` — Delete tag and remove references from tasks.
+
+### Tasks (`/api/v1/tasks`)
+
+- `GET /api/v1/tasks` — List tasks with pagination (`page`, `limit`), filters (`status`, `priority`, `folderId`, `tagId`, `roadmapNodeId`, `dueAfter`, `dueBefore`, `search`), and sorting (`sortBy`, `sortOrder`).
+- `POST /api/v1/tasks` — Create task (verifies ownership of `folderIds`, `tagIds`, `roadmapNodeIds`).
+- `GET /api/v1/tasks/:id` — Get task by ID.
+- `PATCH /api/v1/tasks/:id` — Update task (automatically sets/clears `completedAt` on status transitions).
+- `DELETE /api/v1/tasks/:id` — Delete task and clean up task-linked notes.
+
+### Roadmaps & Hierarchical Topics (`/api/v1/roadmaps`, `/api/v1/roadmap-nodes`)
+
+- `GET /api/v1/roadmaps` — List user roadmaps.
+- `POST /api/v1/roadmaps` — Create roadmap.
+- `GET /api/v1/roadmaps/:id` — Get roadmap by ID.
+- `PATCH /api/v1/roadmaps/:id` — Update roadmap.
+- `DELETE /api/v1/roadmaps/:id` — Delete roadmap, its nodes, and unlink from tasks/notes.
+- `GET /api/v1/roadmaps/:roadmapId/nodes` — Retrieve ordered hierarchical topic tree.
+- `POST /api/v1/roadmaps/:roadmapId/nodes` — Create topic node under roadmap (validates `parentId` belongs to same roadmap).
+- `PATCH /api/v1/roadmap-nodes/:id` — Update node fields.
+- `PATCH /api/v1/roadmap-nodes/:id/move` — Move/reorder node (`parentId`, `position`) with circular-reference prevention.
+- `DELETE /api/v1/roadmap-nodes/:id` — Delete node and descendants, unlink from tasks, clean up notes.
+
+### Task-Roadmap Linking
+
+- `POST /api/v1/tasks/:taskId/roadmap-nodes/:nodeId` — Link existing task to existing roadmap topic (idempotent).
+- `DELETE /api/v1/tasks/:taskId/roadmap-nodes/:nodeId` — Unlink task from roadmap topic.
+- `GET /api/v1/tasks/:taskId/roadmap-nodes` — List roadmap topics linked to a task.
+- `GET /api/v1/roadmap-nodes/:nodeId/tasks` — List tasks linked to a roadmap topic.
+
+### Notes (`/api/v1/notes`)
+
+- `GET /api/v1/notes` — List notes with pagination and filters (`taskId`, `roadmapNodeId`, `search`).
+- `POST /api/v1/notes` — Create Markdown note (must link to `taskId`, `roadmapNodeId`, or both).
+- `GET /api/v1/notes/:id` — Get note by ID.
+- `PATCH /api/v1/notes/:id` — Partial update supporting autosave without overwriting omitted fields.
+- `DELETE /api/v1/notes/:id` — Delete note.
+
 ## Planned Endpoint Groups
 
 - `/api/v1/tasks` — Daily tasks and reminders

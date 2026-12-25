@@ -78,3 +78,238 @@ export type LoginInput = z.infer<typeof loginSchema>;
 export type RefreshTokenInput = z.infer<typeof refreshTokenSchema>;
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
 export type UpdatePreferencesInput = z.infer<typeof updatePreferencesSchema>;
+
+// --- Milestone 3: Core Productivity Domain ---
+
+const objectIdStringSchema = z.string().trim().min(1, 'Identifier cannot be empty');
+
+// Folders
+export const createFolderSchema = z
+  .object({
+    name: z.string().trim().min(1, 'Folder name is required').max(100),
+    description: z.string().trim().max(500).optional(),
+    parentId: objectIdStringSchema.nullable().optional(),
+    color: z.string().trim().max(30).optional(),
+    icon: z.string().trim().max(50).optional(),
+    position: z.number().int().min(0).max(100_000).optional(),
+  })
+  .strict();
+
+export const updateFolderSchema = z
+  .object({
+    name: z.string().trim().min(1, 'Folder name cannot be empty').max(100).optional(),
+    description: z.string().trim().max(500).nullable().optional(),
+    parentId: objectIdStringSchema.nullable().optional(),
+    color: z.string().trim().max(30).nullable().optional(),
+    icon: z.string().trim().max(50).nullable().optional(),
+    position: z.number().int().min(0).max(100_000).optional(),
+  })
+  .strict();
+
+export const listFoldersQuerySchema = z.object({
+  tree: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((val) => val === 'true'),
+});
+
+// Tags
+export const createTagSchema = z
+  .object({
+    name: z.string().trim().min(1, 'Tag name is required').max(50),
+    color: z.string().trim().max(30).optional(),
+  })
+  .strict();
+
+export const updateTagSchema = z
+  .object({
+    name: z.string().trim().min(1, 'Tag name cannot be empty').max(50).optional(),
+    color: z.string().trim().max(30).nullable().optional(),
+  })
+  .strict();
+
+// Tasks
+export const taskStatusSchema = z.enum(['todo', 'in_progress', 'completed', 'cancelled']);
+export const taskPrioritySchema = z.enum(['low', 'medium', 'high', 'urgent']);
+export const recurrenceFrequencySchema = z.enum(['daily', 'weekly', 'monthly', 'custom']);
+
+export const taskRecurrenceSchema = z
+  .object({
+    frequency: recurrenceFrequencySchema,
+    interval: z.number().int().min(1).max(365).default(1),
+    daysOfWeek: z.array(z.number().int().min(0).max(6)).max(7).optional(),
+    endDate: z.string().datetime().nullable().optional(),
+  })
+  .strict();
+
+function hasValidDateRange(startDate?: string | null, dueDate?: string | null): boolean {
+  if (!startDate || !dueDate) {
+    return true;
+  }
+  return new Date(dueDate).getTime() >= new Date(startDate).getTime();
+}
+
+export const createTaskSchema = z
+  .object({
+    title: z.string().trim().min(1, 'Task title is required').max(200),
+    description: z.string().trim().max(5000).optional(),
+    status: taskStatusSchema.optional(),
+    priority: taskPrioritySchema.optional(),
+    startDate: z.string().datetime().nullable().optional(),
+    dueDate: z.string().datetime().nullable().optional(),
+    folderIds: z.array(objectIdStringSchema).max(50).optional(),
+    tagIds: z.array(objectIdStringSchema).max(50).optional(),
+    roadmapNodeIds: z.array(objectIdStringSchema).max(50).optional(),
+    recurrence: taskRecurrenceSchema.nullable().optional(),
+    estimatedDurationMinutes: z.number().int().min(0).max(100_800).nullable().optional(),
+    actualDurationMinutes: z.number().int().min(0).max(100_800).nullable().optional(),
+    position: z.number().int().min(0).max(100_000).optional(),
+  })
+  .strict()
+  .refine((data) => hasValidDateRange(data.startDate, data.dueDate), {
+    message: 'dueDate cannot be earlier than startDate',
+    path: ['dueDate'],
+  });
+
+export const updateTaskSchema = z
+  .object({
+    title: z.string().trim().min(1, 'Task title cannot be empty').max(200).optional(),
+    description: z.string().trim().max(5000).nullable().optional(),
+    status: taskStatusSchema.optional(),
+    priority: taskPrioritySchema.optional(),
+    startDate: z.string().datetime().nullable().optional(),
+    dueDate: z.string().datetime().nullable().optional(),
+    folderIds: z.array(objectIdStringSchema).max(50).optional(),
+    tagIds: z.array(objectIdStringSchema).max(50).optional(),
+    roadmapNodeIds: z.array(objectIdStringSchema).max(50).optional(),
+    recurrence: taskRecurrenceSchema.nullable().optional(),
+    estimatedDurationMinutes: z.number().int().min(0).max(100_800).nullable().optional(),
+    actualDurationMinutes: z.number().int().min(0).max(100_800).nullable().optional(),
+    position: z.number().int().min(0).max(100_000).optional(),
+  })
+  .strict()
+  .refine((data) => hasValidDateRange(data.startDate, data.dueDate), {
+    message: 'dueDate cannot be earlier than startDate',
+    path: ['dueDate'],
+  });
+
+export const listTasksQuerySchema = paginationQuerySchema.extend({
+  status: taskStatusSchema.optional(),
+  priority: taskPrioritySchema.optional(),
+  folderId: objectIdStringSchema.optional(),
+  tagId: objectIdStringSchema.optional(),
+  roadmapNodeId: objectIdStringSchema.optional(),
+  dueAfter: z.string().datetime().optional(),
+  dueBefore: z.string().datetime().optional(),
+  search: z.string().trim().max(200).optional(),
+  sortBy: z
+    .enum(['createdAt', 'updatedAt', 'dueDate', 'priority', 'position', 'title'])
+    .default('createdAt'),
+  sortOrder: z.enum(['asc', 'desc']).default('desc'),
+});
+
+// Roadmaps
+export const roadmapStatusSchema = z.enum(['active', 'completed', 'archived']);
+
+export const createRoadmapSchema = z
+  .object({
+    title: z.string().trim().min(1, 'Roadmap title is required').max(150),
+    description: z.string().trim().max(2000).optional(),
+    category: z.string().trim().max(80).optional(),
+    color: z.string().trim().max(30).optional(),
+    status: roadmapStatusSchema.optional(),
+  })
+  .strict();
+
+export const updateRoadmapSchema = z
+  .object({
+    title: z.string().trim().min(1, 'Roadmap title cannot be empty').max(150).optional(),
+    description: z.string().trim().max(2000).nullable().optional(),
+    category: z.string().trim().max(80).nullable().optional(),
+    color: z.string().trim().max(30).nullable().optional(),
+    status: roadmapStatusSchema.optional(),
+  })
+  .strict();
+
+// Roadmap Nodes
+export const roadmapNodeTypeSchema = z.enum(['section', 'topic', 'subtopic']);
+export const roadmapNodeStatusSchema = z.enum([
+  'not_started',
+  'in_progress',
+  'completed',
+  'skipped',
+]);
+
+export const createRoadmapNodeSchema = z
+  .object({
+    title: z.string().trim().min(1, 'Node title is required').max(200),
+    description: z.string().trim().max(2000).optional(),
+    parentId: objectIdStringSchema.nullable().optional(),
+    type: roadmapNodeTypeSchema.optional(),
+    status: roadmapNodeStatusSchema.optional(),
+    position: z.number().int().min(0).max(100_000).optional(),
+    estimatedDurationMinutes: z.number().int().min(0).max(100_800).nullable().optional(),
+  })
+  .strict();
+
+export const updateRoadmapNodeSchema = z
+  .object({
+    title: z.string().trim().min(1, 'Node title cannot be empty').max(200).optional(),
+    description: z.string().trim().max(2000).nullable().optional(),
+    type: roadmapNodeTypeSchema.optional(),
+    status: roadmapNodeStatusSchema.optional(),
+    position: z.number().int().min(0).max(100_000).optional(),
+    estimatedDurationMinutes: z.number().int().min(0).max(100_800).nullable().optional(),
+  })
+  .strict();
+
+export const moveRoadmapNodeSchema = z
+  .object({
+    parentId: objectIdStringSchema.nullable().optional(),
+    position: z.number().int().min(0).max(100_000),
+  })
+  .strict();
+
+// Notes
+export const createNoteSchema = z
+  .object({
+    title: z.string().trim().min(1, 'Note title is required').max(200),
+    content: z.string().max(100_000).default(''),
+    taskId: objectIdStringSchema.nullable().optional(),
+    roadmapNodeId: objectIdStringSchema.nullable().optional(),
+  })
+  .strict()
+  .refine((data) => Boolean(data.taskId || data.roadmapNodeId), {
+    message: 'Note must be linked to at least a task or a roadmap topic',
+  });
+
+export const updateNoteSchema = z
+  .object({
+    title: z.string().trim().min(1, 'Note title cannot be empty').max(200).optional(),
+    content: z.string().max(100_000).optional(),
+    taskId: objectIdStringSchema.nullable().optional(),
+    roadmapNodeId: objectIdStringSchema.nullable().optional(),
+  })
+  .strict();
+
+export const listNotesQuerySchema = paginationQuerySchema.extend({
+  taskId: objectIdStringSchema.optional(),
+  roadmapNodeId: objectIdStringSchema.optional(),
+  search: z.string().trim().max(200).optional(),
+});
+
+export type CreateFolderInput = z.infer<typeof createFolderSchema>;
+export type UpdateFolderInput = z.infer<typeof updateFolderSchema>;
+export type CreateTagInput = z.infer<typeof createTagSchema>;
+export type UpdateTagInput = z.infer<typeof updateTagSchema>;
+export type CreateTaskInput = z.infer<typeof createTaskSchema>;
+export type UpdateTaskInput = z.infer<typeof updateTaskSchema>;
+export type ListTasksQueryInput = z.infer<typeof listTasksQuerySchema>;
+export type CreateRoadmapInput = z.infer<typeof createRoadmapSchema>;
+export type UpdateRoadmapInput = z.infer<typeof updateRoadmapSchema>;
+export type CreateRoadmapNodeInput = z.infer<typeof createRoadmapNodeSchema>;
+export type UpdateRoadmapNodeInput = z.infer<typeof updateRoadmapNodeSchema>;
+export type MoveRoadmapNodeInput = z.infer<typeof moveRoadmapNodeSchema>;
+export type CreateNoteInput = z.infer<typeof createNoteSchema>;
+export type UpdateNoteInput = z.infer<typeof updateNoteSchema>;
+export type ListNotesQueryInput = z.infer<typeof listNotesQuerySchema>;

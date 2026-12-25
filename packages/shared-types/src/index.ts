@@ -109,3 +109,269 @@ export type RefreshResponse = ApiResponse<RefreshSessionData>;
 export type LogoutResponse = ApiResponse<LogoutData>;
 export type UserProfileResponse = ApiResponse<User>;
 export type UserPreferencesResponse = ApiResponse<UserPreferences>;
+
+// --- Milestone 3: Core Productivity Domain ---
+
+export interface Folder {
+  id: EntityId;
+  userId: EntityId;
+  name: string;
+  description?: string;
+  parentId: EntityId | null;
+  color?: string;
+  icon?: string;
+  position: number;
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
+}
+
+export interface FolderTreeNode extends Folder {
+  children: FolderTreeNode[];
+}
+
+export interface CreateFolderRequest {
+  name: string;
+  description?: string;
+  parentId?: EntityId | null;
+  color?: string;
+  icon?: string;
+  position?: number;
+}
+
+export interface UpdateFolderRequest {
+  name?: string;
+  description?: string | null;
+  parentId?: EntityId | null;
+  color?: string | null;
+  icon?: string | null;
+  position?: number;
+}
+
+export interface Tag {
+  id: EntityId;
+  userId: EntityId;
+  name: string;
+  color?: string;
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
+}
+
+export interface CreateTagRequest {
+  name: string;
+  color?: string;
+}
+
+export interface UpdateTagRequest {
+  name?: string;
+  color?: string | null;
+}
+
+export type TaskStatus = 'todo' | 'in_progress' | 'completed' | 'cancelled';
+export type TaskPriority = 'low' | 'medium' | 'high' | 'urgent';
+export type RecurrenceFrequency = 'daily' | 'weekly' | 'monthly' | 'custom';
+
+export interface TaskRecurrence {
+  frequency: RecurrenceFrequency;
+  interval: number;
+  daysOfWeek?: number[];
+  endDate?: ISODateString | null;
+}
+
+export interface Task {
+  id: EntityId;
+  userId: EntityId;
+  title: string;
+  description?: string;
+  status: TaskStatus;
+  priority: TaskPriority;
+  startDate: ISODateString | null;
+  dueDate: ISODateString | null;
+  completedAt: ISODateString | null;
+  folderIds: EntityId[];
+  tagIds: EntityId[];
+  roadmapNodeIds: EntityId[];
+  recurrence: TaskRecurrence | null;
+  estimatedDurationMinutes: number | null;
+  actualDurationMinutes: number | null;
+  position: number;
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
+}
+
+export interface CreateTaskRequest {
+  title: string;
+  description?: string;
+  status?: TaskStatus;
+  priority?: TaskPriority;
+  startDate?: ISODateString | null;
+  dueDate?: ISODateString | null;
+  folderIds?: EntityId[];
+  tagIds?: EntityId[];
+  roadmapNodeIds?: EntityId[];
+  recurrence?: TaskRecurrence | null;
+  estimatedDurationMinutes?: number | null;
+  actualDurationMinutes?: number | null;
+  position?: number;
+}
+
+export interface UpdateTaskRequest {
+  title?: string;
+  description?: string | null;
+  status?: TaskStatus;
+  priority?: TaskPriority;
+  startDate?: ISODateString | null;
+  dueDate?: ISODateString | null;
+  folderIds?: EntityId[];
+  tagIds?: EntityId[];
+  roadmapNodeIds?: EntityId[];
+  recurrence?: TaskRecurrence | null;
+  estimatedDurationMinutes?: number | null;
+  actualDurationMinutes?: number | null;
+  position?: number;
+}
+
+export interface ListTasksQuery {
+  page?: number;
+  limit?: number;
+  status?: TaskStatus;
+  priority?: TaskPriority;
+  folderId?: EntityId;
+  tagId?: EntityId;
+  roadmapNodeId?: EntityId;
+  dueAfter?: ISODateString;
+  dueBefore?: ISODateString;
+  search?: string;
+  sortBy?: 'createdAt' | 'updatedAt' | 'dueDate' | 'priority' | 'position' | 'title';
+  sortOrder?: 'asc' | 'desc';
+}
+
+export type RoadmapStatus = 'active' | 'completed' | 'archived';
+
+export interface Roadmap {
+  id: EntityId;
+  userId: EntityId;
+  title: string;
+  description?: string;
+  category?: string;
+  color?: string;
+  status: RoadmapStatus;
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
+}
+
+export interface CreateRoadmapRequest {
+  title: string;
+  description?: string;
+  category?: string;
+  color?: string;
+  status?: RoadmapStatus;
+}
+
+export interface UpdateRoadmapRequest {
+  title?: string;
+  description?: string | null;
+  category?: string | null;
+  color?: string | null;
+  status?: RoadmapStatus;
+}
+
+export type RoadmapNodeType = 'section' | 'topic' | 'subtopic';
+export type RoadmapNodeStatus = 'not_started' | 'in_progress' | 'completed' | 'skipped';
+
+export interface RoadmapNode {
+  id: EntityId;
+  userId: EntityId;
+  roadmapId: EntityId;
+  title: string;
+  description?: string;
+  parentId: EntityId | null;
+  type: RoadmapNodeType;
+  status: RoadmapNodeStatus;
+  position: number;
+  estimatedDurationMinutes: number | null;
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
+}
+
+export interface RoadmapNodeTree extends RoadmapNode {
+  children: RoadmapNodeTree[];
+}
+
+export interface CreateRoadmapNodeRequest {
+  title: string;
+  description?: string;
+  parentId?: EntityId | null;
+  type?: RoadmapNodeType;
+  status?: RoadmapNodeStatus;
+  position?: number;
+  estimatedDurationMinutes?: number | null;
+}
+
+export interface UpdateRoadmapNodeRequest {
+  title?: string;
+  description?: string | null;
+  type?: RoadmapNodeType;
+  status?: RoadmapNodeStatus;
+  position?: number;
+  estimatedDurationMinutes?: number | null;
+}
+
+export interface MoveRoadmapNodeRequest {
+  parentId?: EntityId | null;
+  position: number;
+}
+
+export interface Note {
+  id: EntityId;
+  userId: EntityId;
+  title: string;
+  content: string;
+  taskId: EntityId | null;
+  roadmapNodeId: EntityId | null;
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
+}
+
+export interface CreateNoteRequest {
+  title: string;
+  content?: string;
+  taskId?: EntityId | null;
+  roadmapNodeId?: EntityId | null;
+}
+
+export interface UpdateNoteRequest {
+  title?: string;
+  content?: string;
+  taskId?: EntityId | null;
+  roadmapNodeId?: EntityId | null;
+}
+
+export interface ListNotesQuery {
+  page?: number;
+  limit?: number;
+  taskId?: EntityId;
+  roadmapNodeId?: EntityId;
+  search?: string;
+}
+
+export interface DeletedResourceData {
+  deleted: boolean;
+  id: EntityId;
+}
+
+export type FolderResponse = ApiResponse<Folder>;
+export type FoldersResponse = ApiResponse<Folder[]>;
+export type FolderTreeResponse = ApiResponse<FolderTreeNode[]>;
+export type TagResponse = ApiResponse<Tag>;
+export type TagsResponse = ApiResponse<Tag[]>;
+export type TaskResponse = ApiResponse<Task>;
+export type TasksResponse = ApiResponse<PaginatedResponse<Task>>;
+export type RoadmapResponse = ApiResponse<Roadmap>;
+export type RoadmapsResponse = ApiResponse<Roadmap[]>;
+export type RoadmapNodeResponse = ApiResponse<RoadmapNode>;
+export type RoadmapNodesTreeResponse = ApiResponse<RoadmapNodeTree[]>;
+export type RoadmapNodesListResponse = ApiResponse<RoadmapNode[]>;
+export type TaskListResponse = ApiResponse<Task[]>;
+export type NoteResponse = ApiResponse<Note>;
+export type NotesResponse = ApiResponse<PaginatedResponse<Note>>;
+export type DeleteResponse = ApiResponse<DeletedResourceData>;

@@ -1,0 +1,170 @@
+import type { Note, PaginatedResponse } from '@pls/shared-types';
+import type {
+  CreateNoteInput,
+  ListNotesQueryInput,
+  UpdateNoteInput,
+} from '@pls/shared-validation';
+import type { Types } from 'mongoose';
+import { toNoteDto } from '../models/note.model.js';
+import { noteRepository } from '../repositories/note.repository.js';
+import { roadmapNodeRepository } from '../repositories/roadmap-node.repository.js';
+import { taskRepository } from '../repositories/task.repository.js';
+import { AppError } from '../utils/app-error.js';
+import { assertValidObjectId, escapeRegex } from '../utils/object-id.js';
+
+async function resolveLinkedTaskId(
+  userId: Types.ObjectId,
+  rawTaskId: string | null | undefined,
+): Promise<Types.ObjectId | null> {
+  if (!rawTaskId) {
+    return null;
+  }
+  const taskId = assertValidObjectId(rawTaskId, 'taskId');
+  const task = await taskRepository.findByIdAndUser(taskId, userId);
+  if (!task) {
+    throw new AppError(404, 'TASK_NOT_FOUND', 'Linked task not found');
+  }
+  return taskId;
+}
+
+async function resolveLinkedRoadmapNodeId(
+  userId: Types.ObjectId,
+  rawNodeId: string | null | undefined,
+): Promise<Types.ObjectId | null> {
+  if (!rawNodeId) {
+    return null;
+  }
+  const nodeId = assertValidObjectId(rawNodeId, 'roadmapNodeId');
+  const node = await roadmapNodeRepository.findByIdAndUser(nodeId, userId);
+  if (!node) {
+    throw new AppError(404, 'ROADMAP_NODE_NOT_FOUND', 'Linked roadmap topic not found');
+  }
+  return nodeId;
+}
+
+export const noteService = {
+  async list(
+    userIdRaw: string,
+    query: ListNotesQueryInput,
+  ): Promise<PaginatedResponse<Note>> {
+    const userId = assertValidObjectId(userIdRaw, 'userId');
+
+    const { items, total } = await noteRepository.findPaginated(
+      {
+        userId,
+        ...(query.taskId ? { taskId: assertValidObjectId(query.taskId, 'taskId') } : {}),
+        ...(query.roadmapNodeId
+          ? { roadmapNodeId: assertValidObjectId(query.roadmapNodeId, 'roadmapNodeId') }
+          : {}),
+        ...(query.search ? { searchRegex: new RegExp(escapeRegex(query.search), 'i') } : {}),
+      },
+      {
+        page: query.page,
+        limit: query.limit,
+      },
+    );
+
+    return {
+      items: items.map(toNoteDto),
+      meta: {
+        page: query.page,
+        limit: query.limit,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / query.limit)),
+      },
+    };
+  },
+
+  async getById(userIdRaw: string, noteIdRaw: string): Promise<Note> {
+    const userId = assertValidObjectId(userIdRaw, 'userId');
+    const noteId = assertValidObjectId(noteIdRaw, 'noteId');
+
+    const doc = await noteRepository.findByIdAndUser(noteId, userId);
+    if (!doc) {
+      throw new AppError(404, 'NOTE_NOT_FOUND', 'Note not found');
+    }
+    return toNoteDto(doc);
+  },
+
+  async create(userIdRaw: string, input: CreateNoteInput): Promise<Note> {
+    const userId = assertValidObjectId(userIdRaw, 'userId');
+
+    const [taskId, roadmapNodeId] = await Promise.all([
+      resolveLinkedTaskId(userId, input.taskId),
+      resolveLinkedRoadmapNodeId(userId, input.roadmapNodeId),
+    ]);
+
+    if (!taskId && !roadmapNodeId) {
+      throw new AppError(
+        400,
+        'VALIDATION_ERROR',
+        'Note must be linked to at least a task or a roadmap topic',
+      );
+    }
+
+    const doc = await noteRepository.create({
+      userId,
+      title: input.title,
+      content: input.content,
+      taskId,
+      roadmapNodeId,
+    });
+
+    return toNoteDto(doc);
+  },
+
+  async update(userIdRaw: string, noteIdRaw: string, input: UpdateNoteInput): Promise<Note> {
+    const userId = assertValidObjectId(userIdRaw, 'userId');
+    const noteId = assertValidObjectId(noteIdRaw, 'noteId');
+
+    const existing = await noteRepository.findByIdAndUser(noteId, userId);
+    if (!existing) {
+      throw new AppError(404, 'NOTE_NOT_FOUND', 'Note not found');
+    }
+
+    const setFields: Record<string, unknown> = {};
+    if (input.title !== undefined) setFields['title'] = input.title;
+    if (input.content !== undefined) setFields['content'] = input.content;
+
+    let nextTaskId = existing.taskId;
+    if (input.taskId !== undefined) {
+      nextTaskId = await resolveLinkedTaskId(userId, input.taskId);
+      setFields['taskId'] = nextTaskId;
+    }
+
+    let nextRoadmapNodeId = existing.roadmapNodeId;
+    if (input.roadmapNodeId !== undefined) {
+      nextRoadmapNodeId = await resolveLinkedRoadmapNodeId(userId, input.roadmapNodeId);
+      setFields['roadmapNodeId'] = nextRoadmapNodeId;
+    }
+
+    if (!nextTaskId && !nextRoadmapNodeId) {
+      throw new AppError(
+        400,
+        'VALIDATION_ERROR',
+        'Note must remain linked to at least a task or a roadmap topic',
+      );
+    }
+
+    if (Object.keys(setFields).length === 0) {
+      return toNoteDto(existing);
+    }
+
+    const updated = await noteRepository.updateByIdAndUser(noteId, userId, setFields);
+    if (!updated) {
+      throw new AppError(404, 'NOTE_NOT_FOUND', 'Note not found');
+    }
+    return toNoteDto(updated);
+  },
+
+  async delete(userIdRaw: string, noteIdRaw: string): Promise<{ deleted: boolean; id: string }> {
+    const userId = assertValidObjectId(userIdRaw, 'userId');
+    const noteId = assertValidObjectId(noteIdRaw, 'noteId');
+
+    const deleted = await noteRepository.deleteByIdAndUser(noteId, userId);
+    if (!deleted) {
+      throw new AppError(404, 'NOTE_NOT_FOUND', 'Note not found');
+    }
+    return { deleted: true, id: noteId.toString() };
+  },
+};

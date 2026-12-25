@@ -3,14 +3,45 @@ import type {
   ApiErrorPayload,
   ApiErrorResponse,
   AuthResponse,
+  CreateFolderRequest,
+  CreateNoteRequest,
+  CreateRoadmapNodeRequest,
+  CreateRoadmapRequest,
+  CreateTagRequest,
+  CreateTaskRequest,
+  DeleteResponse,
+  FolderResponse,
+  FoldersResponse,
+  FolderTreeResponse,
   HealthCheckResponse,
+  ListNotesQuery,
+  ListTasksQuery,
   LoginRequest,
   LogoutResponse,
+  MoveRoadmapNodeRequest,
+  NoteResponse,
+  NotesResponse,
   RefreshRequest,
   RefreshResponse,
   RegisterRequest,
+  RoadmapNodeResponse,
+  RoadmapNodesListResponse,
+  RoadmapNodesTreeResponse,
+  RoadmapResponse,
+  RoadmapsResponse,
+  TagResponse,
+  TagsResponse,
+  TaskListResponse,
+  TaskResponse,
+  TasksResponse,
+  UpdateFolderRequest,
+  UpdateNoteRequest,
   UpdatePreferencesRequest,
   UpdateProfileRequest,
+  UpdateRoadmapNodeRequest,
+  UpdateRoadmapRequest,
+  UpdateTagRequest,
+  UpdateTaskRequest,
   UserPreferencesResponse,
   UserProfileResponse,
 } from '@pls/shared-types';
@@ -43,6 +74,20 @@ export interface RequestOptions extends Omit<RequestInit, 'body' | 'headers'> {
 
 function normalizeBaseUrl(baseUrl: string): string {
   return baseUrl.replace(/\/+$/, '');
+}
+
+function toQueryString(params?: object): string {
+  if (!params) {
+    return '';
+  }
+  const searchParams = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== '') {
+      searchParams.set(key, String(value));
+    }
+  }
+  const query = searchParams.toString();
+  return query ? `?${query}` : '';
 }
 
 export function createApiClient(config: ApiClientConfig) {
@@ -112,6 +157,104 @@ export function createApiClient(config: ApiClientConfig) {
       request<UserPreferencesResponse>(API_ROUTES.users.preferences, { method: 'GET' }),
     updatePreferences: (body: UpdatePreferencesRequest) =>
       request<UserPreferencesResponse>(API_ROUTES.users.preferences, { method: 'PATCH', body }),
+
+    // Folders
+    listFolders: () => request<FoldersResponse>(API_ROUTES.folders, { method: 'GET' }),
+    listFolderTree: () =>
+      request<FolderTreeResponse>(`${API_ROUTES.folders}?tree=true`, { method: 'GET' }),
+    getFolder: (id: string) =>
+      request<FolderResponse>(`${API_ROUTES.folders}/${id}`, { method: 'GET' }),
+    createFolder: (body: CreateFolderRequest) =>
+      request<FolderResponse>(API_ROUTES.folders, { method: 'POST', body }),
+    updateFolder: (id: string, body: UpdateFolderRequest) =>
+      request<FolderResponse>(`${API_ROUTES.folders}/${id}`, { method: 'PATCH', body }),
+    deleteFolder: (id: string) =>
+      request<DeleteResponse>(`${API_ROUTES.folders}/${id}`, { method: 'DELETE' }),
+
+    // Tags
+    listTags: () => request<TagsResponse>(API_ROUTES.tags, { method: 'GET' }),
+    createTag: (body: CreateTagRequest) =>
+      request<TagResponse>(API_ROUTES.tags, { method: 'POST', body }),
+    updateTag: (id: string, body: UpdateTagRequest) =>
+      request<TagResponse>(`${API_ROUTES.tags}/${id}`, { method: 'PATCH', body }),
+    deleteTag: (id: string) =>
+      request<DeleteResponse>(`${API_ROUTES.tags}/${id}`, { method: 'DELETE' }),
+
+    // Tasks
+    listTasks: (query?: ListTasksQuery) =>
+      request<TasksResponse>(`${API_ROUTES.tasks}${toQueryString(query)}`, { method: 'GET' }),
+    getTask: (id: string) =>
+      request<TaskResponse>(`${API_ROUTES.tasks}/${id}`, { method: 'GET' }),
+    createTask: (body: CreateTaskRequest) =>
+      request<TaskResponse>(API_ROUTES.tasks, { method: 'POST', body }),
+    updateTask: (id: string, body: UpdateTaskRequest) =>
+      request<TaskResponse>(`${API_ROUTES.tasks}/${id}`, { method: 'PATCH', body }),
+    deleteTask: (id: string) =>
+      request<DeleteResponse>(`${API_ROUTES.tasks}/${id}`, { method: 'DELETE' }),
+
+    // Roadmaps
+    listRoadmaps: () => request<RoadmapsResponse>(API_ROUTES.roadmaps, { method: 'GET' }),
+    getRoadmap: (id: string) =>
+      request<RoadmapResponse>(`${API_ROUTES.roadmaps}/${id}`, { method: 'GET' }),
+    createRoadmap: (body: CreateRoadmapRequest) =>
+      request<RoadmapResponse>(API_ROUTES.roadmaps, { method: 'POST', body }),
+    updateRoadmap: (id: string, body: UpdateRoadmapRequest) =>
+      request<RoadmapResponse>(`${API_ROUTES.roadmaps}/${id}`, { method: 'PATCH', body }),
+    deleteRoadmap: (id: string) =>
+      request<DeleteResponse>(`${API_ROUTES.roadmaps}/${id}`, { method: 'DELETE' }),
+
+    // Roadmap Nodes
+    getRoadmapNodesTree: (roadmapId: string) =>
+      request<RoadmapNodesTreeResponse>(`${API_ROUTES.roadmaps}/${roadmapId}/nodes`, {
+        method: 'GET',
+      }),
+    createRoadmapNode: (roadmapId: string, body: CreateRoadmapNodeRequest) =>
+      request<RoadmapNodeResponse>(`${API_ROUTES.roadmaps}/${roadmapId}/nodes`, {
+        method: 'POST',
+        body,
+      }),
+    updateRoadmapNode: (nodeId: string, body: UpdateRoadmapNodeRequest) =>
+      request<RoadmapNodeResponse>(`${API_ROUTES.roadmapNodes}/${nodeId}`, {
+        method: 'PATCH',
+        body,
+      }),
+    moveRoadmapNode: (nodeId: string, body: MoveRoadmapNodeRequest) =>
+      request<RoadmapNodeResponse>(`${API_ROUTES.roadmapNodes}/${nodeId}/move`, {
+        method: 'PATCH',
+        body,
+      }),
+    deleteRoadmapNode: (nodeId: string) =>
+      request<DeleteResponse>(`${API_ROUTES.roadmapNodes}/${nodeId}`, { method: 'DELETE' }),
+
+    // Task-Roadmap Linking
+    linkTaskToRoadmapNode: (taskId: string, nodeId: string) =>
+      request<TaskResponse>(`${API_ROUTES.tasks}/${taskId}/roadmap-nodes/${nodeId}`, {
+        method: 'POST',
+      }),
+    unlinkTaskFromRoadmapNode: (taskId: string, nodeId: string) =>
+      request<TaskResponse>(`${API_ROUTES.tasks}/${taskId}/roadmap-nodes/${nodeId}`, {
+        method: 'DELETE',
+      }),
+    listTaskRoadmapNodes: (taskId: string) =>
+      request<RoadmapNodesListResponse>(`${API_ROUTES.tasks}/${taskId}/roadmap-nodes`, {
+        method: 'GET',
+      }),
+    listRoadmapNodeTasks: (nodeId: string) =>
+      request<TaskListResponse>(`${API_ROUTES.roadmapNodes}/${nodeId}/tasks`, {
+        method: 'GET',
+      }),
+
+    // Notes
+    listNotes: (query?: ListNotesQuery) =>
+      request<NotesResponse>(`${API_ROUTES.notes}${toQueryString(query)}`, { method: 'GET' }),
+    getNote: (id: string) =>
+      request<NoteResponse>(`${API_ROUTES.notes}/${id}`, { method: 'GET' }),
+    createNote: (body: CreateNoteRequest) =>
+      request<NoteResponse>(API_ROUTES.notes, { method: 'POST', body }),
+    updateNote: (id: string, body: UpdateNoteRequest) =>
+      request<NoteResponse>(`${API_ROUTES.notes}/${id}`, { method: 'PATCH', body }),
+    deleteNote: (id: string) =>
+      request<DeleteResponse>(`${API_ROUTES.notes}/${id}`, { method: 'DELETE' }),
   };
 }
 

@@ -38,4 +38,10 @@ export const API_ROUTES = {
     me: `${APP_CONFIG.apiPrefix}/users/me`,
     preferences: `${APP_CONFIG.apiPrefix}/users/preferences`,
   },
+  folders: `${APP_CONFIG.apiPrefix}/folders`,
+  tags: `${APP_CONFIG.apiPrefix}/tags`,
+  tasks: `${APP_CONFIG.apiPrefix}/tasks`,
+  roadmaps: `${APP_CONFIG.apiPrefix}/roadmaps`,
+  roadmapNodes: `${APP_CONFIG.apiPrefix}/roadmap-nodes`,
+  notes: `${APP_CONFIG.apiPrefix}/notes`,
 } as const;
