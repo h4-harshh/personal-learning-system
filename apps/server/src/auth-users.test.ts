@@ -63,7 +63,7 @@ describe('Auth and User APIs', () => {
       expect(dbUser?.passwordHash).not.toBe(validUser.password);
     });
 
-    it('returns refreshToken in body for mobile clients', async () => {
+    it('returns refreshToken in body for mobile clients without setting cookie', async () => {
       const response = await request(app)
         .post(API_ROUTES.auth.register)
         .set('x-client-platform', 'mobile')
@@ -71,6 +71,7 @@ describe('Auth and User APIs', () => {
 
       expect(response.status).toBe(201);
       expect(typeof response.body.data.refreshToken).toBe('string');
+      expect(response.headers['set-cookie']).toBeUndefined();
     });
 
     it('rejects duplicate email registration', async () => {
@@ -115,7 +116,7 @@ describe('Auth and User APIs', () => {
       await request(app).post(API_ROUTES.auth.register).send(validUser);
     });
 
-    it('logs in with valid credentials', async () => {
+    it('logs in with valid credentials for web without exposing refreshToken in body', async () => {
       const response = await request(app).post(API_ROUTES.auth.login).send({
         email: 'alice@example.com',
         password: validUser.password,
@@ -125,6 +126,28 @@ describe('Auth and User APIs', () => {
       expect(response.body.success).toBe(true);
       expect(response.body.data.user.email).toBe('alice@example.com');
       expect(typeof response.body.data.accessToken).toBe('string');
+      expect(response.body.data.refreshToken).toBeUndefined();
+
+      const setCookie = response.headers['set-cookie'];
+      expect(Array.isArray(setCookie)).toBe(true);
+      expect(setCookie?.[0]).toContain(`${APP_CONFIG.auth.refreshCookieName}=`);
+      expect(setCookie?.[0]).toContain('HttpOnly');
+    });
+
+    it('logs in for mobile with refreshToken in body and no Set-Cookie header', async () => {
+      const response = await request(app)
+        .post(API_ROUTES.auth.login)
+        .set('x-client-platform', 'mobile')
+        .send({
+          email: 'alice@example.com',
+          password: validUser.password,
+        });
+
+      expect(response.status).toBe(200);
+      expect(response.body.success).toBe(true);
+      expect(typeof response.body.data.accessToken).toBe('string');
+      expect(typeof response.body.data.refreshToken).toBe('string');
+      expect(response.headers['set-cookie']).toBeUndefined();
     });
 
     it('rejects incorrect password', async () => {
@@ -224,6 +247,7 @@ describe('Auth and User APIs', () => {
 
       expect(refreshRes.status).toBe(200);
       expect(typeof refreshRes.body.data.accessToken).toBe('string');
+      expect(refreshRes.headers['set-cookie']).toBeUndefined();
       const secondRefreshToken = refreshRes.body.data.refreshToken as string;
       expect(secondRefreshToken).toBeDefined();
       expect(secondRefreshToken).not.toBe(firstRefreshToken);
@@ -255,12 +279,53 @@ describe('Auth and User APIs', () => {
       expect(blocked.status).toBe(403);
       expect(blocked.body.error.code).toBe('CSRF_FORBIDDEN');
 
-      // Valid Origin passes
+      // Including refreshToken in body must not bypass CSRF validation for cookie requests
+      const blockedWithBody = await agent
+        .post(API_ROUTES.auth.refresh)
+        .send({ refreshToken: 'spoofed-body-token' });
+      expect(blockedWithBody.status).toBe(403);
+      expect(blockedWithBody.body.error.code).toBe('CSRF_FORBIDDEN');
+
+      // Valid Origin passes, rotates cookie, and omits refreshToken from body
       const allowed = await agent
         .post(API_ROUTES.auth.refresh)
         .set('Origin', 'http://localhost:5173');
       expect(allowed.status).toBe(200);
       expect(typeof allowed.body.data.accessToken).toBe('string');
+      expect(allowed.body.data.refreshToken).toBeUndefined();
+      const setCookie = allowed.headers['set-cookie'];
+      expect(Array.isArray(setCookie)).toBe(true);
+      expect(setCookie?.[0]).toContain(`${APP_CONFIG.auth.refreshCookieName}=`);
+      expect(setCookie?.[0]).toContain('HttpOnly');
+    });
+
+    it('rejects body-only refresh token for web clients', async () => {
+      const reg = await request(app)
+        .post(API_ROUTES.auth.register)
+        .set('x-client-platform', 'mobile')
+        .send(validUser);
+
+      const refreshToken = reg.body.data.refreshToken as string;
+
+      const response = await request(app)
+        .post(API_ROUTES.auth.refresh)
+        .send({ refreshToken });
+
+      expect(response.status).toBe(401);
+      expect(response.body.error.code).toBe('REFRESH_TOKEN_MISSING');
+    });
+
+    it('rejects cookie-only refresh token for mobile clients', async () => {
+      const agent = request.agent(app);
+      await agent.post(API_ROUTES.auth.register).send(validUser);
+
+      const response = await agent
+        .post(API_ROUTES.auth.refresh)
+        .set('x-client-platform', 'mobile')
+        .set('Origin', 'http://localhost:5173');
+
+      expect(response.status).toBe(401);
+      expect(response.body.error.code).toBe('REFRESH_TOKEN_MISSING');
     });
 
     it('rejects expired refresh token', async () => {
@@ -284,7 +349,7 @@ describe('Auth and User APIs', () => {
       expect(response.body.error.code).toBe('REFRESH_TOKEN_EXPIRED');
     });
 
-    it('revokes session on logout', async () => {
+    it('revokes session on mobile logout without sending cookie-clearing header', async () => {
       const reg = await request(app)
         .post(API_ROUTES.auth.register)
         .set('x-client-platform', 'mobile')
@@ -294,10 +359,12 @@ describe('Auth and User APIs', () => {
 
       const logoutRes = await request(app)
         .post(API_ROUTES.auth.logout)
+        .set('x-client-platform', 'mobile')
         .send({ refreshToken });
 
       expect(logoutRes.status).toBe(200);
       expect(logoutRes.body.data.loggedOut).toBe(true);
+      expect(logoutRes.headers['set-cookie']).toBeUndefined();
 
       const refreshAfterLogout = await request(app)
         .post(API_ROUTES.auth.refresh)
@@ -305,6 +372,28 @@ describe('Auth and User APIs', () => {
         .send({ refreshToken });
 
       expect(refreshAfterLogout.status).toBe(401);
+    });
+
+    it('clears refresh cookie and revokes session on web logout', async () => {
+      const agent = request.agent(app);
+      await agent.post(API_ROUTES.auth.register).send(validUser);
+
+      const logoutRes = await agent
+        .post(API_ROUTES.auth.logout)
+        .set('Origin', 'http://localhost:5173');
+
+      expect(logoutRes.status).toBe(200);
+      expect(logoutRes.body.data.loggedOut).toBe(true);
+      const setCookie = logoutRes.headers['set-cookie'];
+      expect(Array.isArray(setCookie)).toBe(true);
+      expect(setCookie?.[0]).toContain(`${APP_CONFIG.auth.refreshCookieName}=;`);
+
+      const refreshAfterLogout = await agent
+        .post(API_ROUTES.auth.refresh)
+        .set('Origin', 'http://localhost:5173');
+
+      expect(refreshAfterLogout.status).toBe(401);
+      expect(refreshAfterLogout.body.error.code).toBe('REFRESH_TOKEN_MISSING');
     });
   });
 

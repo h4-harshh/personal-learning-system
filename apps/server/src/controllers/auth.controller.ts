@@ -29,9 +29,9 @@ function isTokenClient(req: Request): boolean {
 }
 
 function extractRefreshToken(req: Request): string | undefined {
-  const bodyToken = (req.body as RefreshTokenInput | undefined)?.refreshToken;
-  if (typeof bodyToken === 'string' && bodyToken.length > 0) {
-    return bodyToken;
+  if (isTokenClient(req)) {
+    const bodyToken = (req.body as RefreshTokenInput | undefined)?.refreshToken;
+    return typeof bodyToken === 'string' && bodyToken.length > 0 ? bodyToken : undefined;
   }
 
   const cookies = req.cookies as Record<string, unknown> | undefined;
@@ -45,17 +45,20 @@ export const authController = {
       const input = req.body as RegisterInput;
       const result = await authService.register(input, req.headers['user-agent']);
 
-      res.cookie(
-        APP_CONFIG.auth.refreshCookieName,
-        result.rawRefreshToken,
-        getRefreshCookieOptions(),
-      );
+      const tokenClient = isTokenClient(req);
+      if (!tokenClient) {
+        res.cookie(
+          APP_CONFIG.auth.refreshCookieName,
+          result.rawRefreshToken,
+          getRefreshCookieOptions(),
+        );
+      }
 
       res.status(201).json({
         success: true,
         data: {
           ...result.session,
-          ...(isTokenClient(req) ? { refreshToken: result.rawRefreshToken } : {}),
+          ...(tokenClient ? { refreshToken: result.rawRefreshToken } : {}),
         },
         message: 'Registration successful',
       });
@@ -69,17 +72,20 @@ export const authController = {
       const input = req.body as LoginInput;
       const result = await authService.login(input, req.headers['user-agent']);
 
-      res.cookie(
-        APP_CONFIG.auth.refreshCookieName,
-        result.rawRefreshToken,
-        getRefreshCookieOptions(),
-      );
+      const tokenClient = isTokenClient(req);
+      if (!tokenClient) {
+        res.cookie(
+          APP_CONFIG.auth.refreshCookieName,
+          result.rawRefreshToken,
+          getRefreshCookieOptions(),
+        );
+      }
 
       res.status(200).json({
         success: true,
         data: {
           ...result.session,
-          ...(isTokenClient(req) ? { refreshToken: result.rawRefreshToken } : {}),
+          ...(tokenClient ? { refreshToken: result.rawRefreshToken } : {}),
         },
         message: 'Login successful',
       });
@@ -97,17 +103,20 @@ export const authController = {
 
       const result = await authService.refresh(rawRefreshToken, req.headers['user-agent']);
 
-      res.cookie(
-        APP_CONFIG.auth.refreshCookieName,
-        result.rawRefreshToken,
-        getRefreshCookieOptions(),
-      );
+      const tokenClient = isTokenClient(req);
+      if (!tokenClient) {
+        res.cookie(
+          APP_CONFIG.auth.refreshCookieName,
+          result.rawRefreshToken,
+          getRefreshCookieOptions(),
+        );
+      }
 
       res.status(200).json({
         success: true,
         data: {
           ...result.session,
-          ...(isTokenClient(req) ? { refreshToken: result.rawRefreshToken } : {}),
+          ...(tokenClient ? { refreshToken: result.rawRefreshToken } : {}),
         },
         message: 'Session refreshed',
       });
@@ -121,12 +130,14 @@ export const authController = {
       const rawRefreshToken = extractRefreshToken(req);
       const data = await authService.logout(rawRefreshToken);
 
-      res.clearCookie(APP_CONFIG.auth.refreshCookieName, {
-        httpOnly: true,
-        secure: env.NODE_ENV === 'production',
-        sameSite: 'lax',
-        path: `${APP_CONFIG.apiPrefix}/auth`,
-      });
+      if (!isTokenClient(req)) {
+        res.clearCookie(APP_CONFIG.auth.refreshCookieName, {
+          httpOnly: true,
+          secure: env.NODE_ENV === 'production',
+          sameSite: 'lax',
+          path: `${APP_CONFIG.apiPrefix}/auth`,
+        });
+      }
 
       res.status(200).json({
         success: true,

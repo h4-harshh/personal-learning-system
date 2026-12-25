@@ -11,15 +11,13 @@ function getAllowedOrigins(): string[] {
 
 /**
  * Protects cookie-authenticated endpoints (refresh/logout) against CSRF.
- * Mobile/native clients passing refreshToken in the JSON body bypass cookie CSRF checks.
+ * Mobile/native clients without a refresh cookie bypass cookie CSRF checks.
  */
 export function csrfProtection(req: Request, _res: Response, next: NextFunction): void {
   const cookies = req.cookies as Record<string, unknown> | undefined;
   const hasRefreshCookie = typeof cookies?.[APP_CONFIG.auth.refreshCookieName] === 'string';
-  const bodyToken =
-    typeof (req.body as Record<string, unknown> | undefined)?.['refreshToken'] === 'string';
 
-  if (!hasRefreshCookie || bodyToken) {
+  if (!hasRefreshCookie) {
     next();
     return;
   }
