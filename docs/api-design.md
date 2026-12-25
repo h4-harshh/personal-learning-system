@@ -28,29 +28,28 @@ All endpoints are served under `/api/v1` (configured in `@pls/config`).
 }
 ```
 
-## Implemented Endpoints (Milestone 1)
+## Implemented Endpoints (Milestone 1 & 2)
 
-### `GET /api/v1/health`
+### Health
 
-Returns service status, environment, uptime, and MongoDB connection state.
+- `GET /api/v1/health` — Returns service status, environment, uptime, and MongoDB connection state.
 
-**Example Response (`200 OK`)**:
+### Authentication (`/api/v1/auth`)
 
-```json
-{
-  "success": true,
-  "data": {
-    "status": "ok",
-    "service": "@pls/server",
-    "environment": "development",
-    "timestamp": "2026-12-22T17:00:00.000Z",
-    "uptimeSeconds": 12,
-    "database": {
-      "status": "disconnected"
-    }
-  }
-}
-```
+- `POST /api/v1/auth/register` — Register a new user, hash password, issue JWT access token + refresh session (`HttpOnly` cookie for web; `refreshToken` in JSON body when `x-client-platform: mobile`).
+- `POST /api/v1/auth/login` — Authenticate with email/password and issue access + refresh tokens.
+- `POST /api/v1/auth/refresh` — Rotate refresh token (revokes previous token; detects token reuse and revokes all user sessions). Protected by CSRF checks for cookie-based requests.
+- `POST /api/v1/auth/logout` — Revoke current refresh session and clear refresh cookie.
+- `GET /api/v1/auth/me` — Return the authenticated user's profile (`Authorization: Bearer <token>` required).
+
+### User Profile & Preferences (`/api/v1/users`)
+
+All `/api/v1/users/*` endpoints require `Authorization: Bearer <token>`.
+
+- `GET /api/v1/users/me` — Get current user profile.
+- `PATCH /api/v1/users/me` — Update permitted profile fields (`name`). Unknown/protected fields are rejected (`400 VALIDATION_ERROR`).
+- `GET /api/v1/users/preferences` — Get current user preferences.
+- `PATCH /api/v1/users/preferences` — Update permitted preference fields (`timezone`, `theme`, `revisionIntervals`, `dailySummaryEnabled`, `dailySummaryTime`, `notificationsEnabled`). Unknown fields are rejected (`400 VALIDATION_ERROR`).
 
 ## Planned Endpoint Groups
 

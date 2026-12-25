@@ -52,12 +52,22 @@ Personal Learning System uses a **monorepo** managed by `pnpm` workspaces and `T
 
 1. Clients (`@pls/web`, `@pls/mobile`) call endpoints via `@pls/api-client`.
 2. Requests target `/api/v1/*` on `@pls/server`.
-3. `@pls/server` validates inputs with `@pls/shared-validation`, executes business logic in `services/`, persists to MongoDB via `models/`, and returns a standardized `ApiResponse<T>` or `ApiErrorResponse` defined in `@pls/shared-types`.
+3. `@pls/server` validates inputs with `@pls/shared-validation`, authenticates protected routes via JWT Bearer tokens (`authenticate` middleware), executes business logic in `services/`, persists to MongoDB via `repositories/` and `models/`, and returns a standardized `ApiResponse<T>` or `ApiErrorResponse` defined in `@pls/shared-types`.
 
-## 5. Development Setup
+## 5. Authentication & Token Lifecycle
+
+- **Access Tokens**: Short-lived JWTs (`JWT_ACCESS_EXPIRES_IN`, default `15m`) signed with `JWT_ACCESS_SECRET` containing `sub` (user ID) and `email`. Clients keep access tokens in memory and send them in `Authorization: Bearer <token>`.
+- **Refresh Tokens**: Cryptographically random opaque tokens (`crypto.randomBytes(48)`), stored in MongoDB (`RefreshSession`) only as HMAC-SHA256 hashes (`REFRESH_TOKEN_SECRET`).
+- **Rotation & Reuse Detection**: Every `POST /api/v1/auth/refresh` revokes the previous `RefreshSession` and issues a new refresh token. Presenting an already-revoked refresh token triggers reuse detection and revokes all active sessions for that user.
+- **Cross-Platform Delivery**:
+  - **Web**: Refresh tokens are stored in `HttpOnly`, `SameSite=Lax` (`Secure` in production) cookies scoped to `/api/v1/auth` and protected against CSRF via `Origin` / `X-Requested-With` verification.
+  - **Mobile (Android)**: Clients sending `x-client-platform: mobile` receive the refresh token in the JSON response body for storage in Expo `SecureStore` and pass it in the JSON body on `/refresh` and `/logout`.
+
+## 6. Development Setup
 
 1. Install dependencies: `pnpm install`
-2. Build shared packages: `pnpm build`
-3. Start backend: `pnpm dev:server`
-4. Start web app: `pnpm dev:web`
-5. Start mobile app: `pnpm dev:mobile`
+2. Configure environment variables: copy `apps/server/.env.example` to `apps/server/.env` and set secrets.
+3. Build shared packages: `pnpm build`
+4. Start backend: `pnpm dev:server`
+5. Start web app: `pnpm dev:web`
+6. Start mobile app: `pnpm dev:mobile`

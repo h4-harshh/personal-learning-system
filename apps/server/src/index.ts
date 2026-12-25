@@ -15,10 +15,23 @@ async function bootstrap(): Promise<void> {
     console.log(`Health endpoint: http://localhost:${env.PORT}${API_ROUTES.health}`);
   });
 
+  let isShuttingDown = false;
   const shutdown = async (signal: string) => {
+    if (isShuttingDown) {
+      return;
+    }
+    isShuttingDown = true;
     console.log(`Received ${signal}. Shutting down gracefully...`);
+
+    const forceExitTimer = setTimeout(() => {
+      console.error('Forced shutdown after timeout');
+      process.exit(1);
+    }, 10_000);
+    forceExitTimer.unref();
+
     server.close(async () => {
       await disconnectDatabase();
+      clearTimeout(forceExitTimer);
       process.exit(0);
     });
   };
@@ -27,7 +40,8 @@ async function bootstrap(): Promise<void> {
   process.on('SIGTERM', () => void shutdown('SIGTERM'));
 }
 
-bootstrap().catch((error) => {
-  console.error('Failed to start server:', error);
+bootstrap().catch((error: unknown) => {
+  const message = error instanceof Error ? error.message : 'Unknown startup error';
+  console.error('Failed to start server:', message);
   process.exit(1);
 });

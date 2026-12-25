@@ -37,7 +37,18 @@ personal-learning-system/
 
 2. **Configure environment variables**
 
-   Copy `apps/server/.env.example` to `apps/server/.env` and update values as needed.
+   Copy `apps/server/.env.example` to `apps/server/.env` and update values (especially `MONGODB_URI`, `JWT_ACCESS_SECRET`, and `REFRESH_TOKEN_SECRET`).
+
+   Required server environment variables:
+   - `PORT` (default `4000`)
+   - `NODE_ENV` (`development` | `test` | `production`)
+   - `MONGODB_URI` (required in production)
+   - `JWT_ACCESS_SECRET` (min 32 chars in production)
+   - `JWT_ACCESS_EXPIRES_IN` (e.g. `15m`)
+   - `REFRESH_TOKEN_SECRET` (distinct from `JWT_ACCESS_SECRET`, min 32 chars in production)
+   - `REFRESH_TOKEN_EXPIRES_IN` (e.g. `30d`)
+   - `WEB_ORIGIN` (e.g. `http://localhost:5173`)
+   - `APP_VERSION` (e.g. `0.1.0`)
 
 3. **Build shared packages & run development servers**
 
