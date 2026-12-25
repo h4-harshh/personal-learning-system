@@ -193,20 +193,25 @@ export const updateTaskSchema = z
     path: ['dueDate'],
   });
 
-export const listTasksQuerySchema = paginationQuerySchema.extend({
-  status: taskStatusSchema.optional(),
-  priority: taskPrioritySchema.optional(),
-  folderId: objectIdStringSchema.optional(),
-  tagId: objectIdStringSchema.optional(),
-  roadmapNodeId: objectIdStringSchema.optional(),
-  dueAfter: z.string().datetime().optional(),
-  dueBefore: z.string().datetime().optional(),
-  search: z.string().trim().max(200).optional(),
-  sortBy: z
-    .enum(['createdAt', 'updatedAt', 'dueDate', 'priority', 'position', 'title'])
-    .default('createdAt'),
-  sortOrder: z.enum(['asc', 'desc']).default('desc'),
-});
+export const listTasksQuerySchema = paginationQuerySchema
+  .extend({
+    status: taskStatusSchema.optional(),
+    priority: taskPrioritySchema.optional(),
+    folderId: objectIdStringSchema.optional(),
+    tagId: objectIdStringSchema.optional(),
+    roadmapNodeId: objectIdStringSchema.optional(),
+    dueAfter: z.string().datetime().optional(),
+    dueBefore: z.string().datetime().optional(),
+    search: z.string().trim().max(200).optional(),
+    sortBy: z
+      .enum(['createdAt', 'updatedAt', 'dueDate', 'priority', 'position', 'title'])
+      .default('createdAt'),
+    sortOrder: z.enum(['asc', 'desc']).default('desc'),
+  })
+  .refine((data) => hasValidDateRange(data.dueAfter, data.dueBefore), {
+    message: 'dueBefore cannot be earlier than dueAfter',
+    path: ['dueBefore'],
+  });
 
 // Roadmaps
 export const roadmapStatusSchema = z.enum(['active', 'completed', 'archived']);

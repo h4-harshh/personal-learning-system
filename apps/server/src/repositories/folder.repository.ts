@@ -1,4 +1,4 @@
-import type { Types } from 'mongoose';
+import type { ClientSession, Types } from 'mongoose';
 import { FolderModel, type FolderDocument } from '../models/folder.model.js';
 
 export const folderRepository = {
@@ -6,8 +6,12 @@ export const folderRepository = {
     return FolderModel.find({ userId }).sort({ position: 1, name: 1, createdAt: 1 }).exec();
   },
 
-  findByIdAndUser(id: Types.ObjectId, userId: Types.ObjectId): Promise<FolderDocument | null> {
-    return FolderModel.findOne({ _id: id, userId }).exec();
+  findByIdAndUser(
+    id: Types.ObjectId,
+    userId: Types.ObjectId,
+    session?: ClientSession,
+  ): Promise<FolderDocument | null> {
+    return FolderModel.findOne({ _id: id, userId }, null, session ? { session } : undefined).exec();
   },
 
   countOwnedByIds(ids: Types.ObjectId[], userId: Types.ObjectId): Promise<number> {
@@ -52,14 +56,23 @@ export const folderRepository = {
     userId: Types.ObjectId,
     oldParentId: Types.ObjectId,
     newParentId: Types.ObjectId | null,
+    session?: ClientSession,
   ): Promise<void> {
     await FolderModel.updateMany(
       { userId, parentId: oldParentId },
       { $set: { parentId: newParentId } },
+      session ? { session } : undefined,
     ).exec();
   },
 
-  deleteByIdAndUser(id: Types.ObjectId, userId: Types.ObjectId): Promise<FolderDocument | null> {
-    return FolderModel.findOneAndDelete({ _id: id, userId }).exec();
+  deleteByIdAndUser(
+    id: Types.ObjectId,
+    userId: Types.ObjectId,
+    session?: ClientSession,
+  ): Promise<FolderDocument | null> {
+    return FolderModel.findOneAndDelete(
+      { _id: id, userId },
+      session ? { session } : undefined,
+    ).exec();
   },
 };

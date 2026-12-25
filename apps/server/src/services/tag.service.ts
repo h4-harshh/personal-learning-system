@@ -1,5 +1,6 @@
 import type { Tag } from '@pls/shared-types';
 import type { CreateTagInput, UpdateTagInput } from '@pls/shared-validation';
+import { withOptionalTransaction } from '../config/database.js';
 import { toTagDto } from '../models/tag.model.js';
 import { tagRepository } from '../repositories/tag.repository.js';
 import { taskRepository } from '../repositories/task.repository.js';
@@ -77,12 +78,14 @@ export const tagService = {
     const userId = assertValidObjectId(userIdRaw, 'userId');
     const tagId = assertValidObjectId(tagIdRaw, 'tagId');
 
-    const deleted = await tagRepository.deleteByIdAndUser(tagId, userId);
-    if (!deleted) {
-      throw new AppError(404, 'TAG_NOT_FOUND', 'Tag not found');
-    }
+    return withOptionalTransaction(async (session) => {
+      const deleted = await tagRepository.deleteByIdAndUser(tagId, userId, session);
+      if (!deleted) {
+        throw new AppError(404, 'TAG_NOT_FOUND', 'Tag not found');
+      }
 
-    await taskRepository.removeTagReference(userId, tagId);
-    return { deleted: true, id: tagId.toString() };
+      await taskRepository.removeTagReference(userId, tagId, session);
+      return { deleted: true, id: tagId.toString() };
+    });
   },
 };

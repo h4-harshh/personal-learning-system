@@ -1,4 +1,4 @@
-import type { FilterQuery, Types } from 'mongoose';
+import type { ClientSession, FilterQuery, Types } from 'mongoose';
 import { NoteModel, type NoteDocument, type NoteRecord } from '../models/note.model.js';
 
 export interface NoteListFilter {
@@ -52,9 +52,10 @@ export const noteRepository = {
     id: Types.ObjectId,
     userId: Types.ObjectId,
     setFields: Record<string, unknown>,
+    extraFilter: FilterQuery<NoteRecord> = {},
   ): Promise<NoteDocument | null> {
     return NoteModel.findOneAndUpdate(
-      { _id: id, userId },
+      { _id: id, userId, ...extraFilter },
       { $set: setFields },
       { new: true, runValidators: true },
     ).exec();
@@ -64,12 +65,18 @@ export const noteRepository = {
     return NoteModel.findOneAndDelete({ _id: id, userId }).exec();
   },
 
-  async cleanupOnTaskDelete(userId: Types.ObjectId, taskId: Types.ObjectId): Promise<void> {
+  async cleanupOnTaskDelete(
+    userId: Types.ObjectId,
+    taskId: Types.ObjectId,
+    session?: ClientSession,
+  ): Promise<void> {
+    const opts = session ? { session } : undefined;
     await Promise.all([
-      NoteModel.deleteMany({ userId, taskId, roadmapNodeId: null }).exec(),
+      NoteModel.deleteMany({ userId, taskId, roadmapNodeId: null }, opts).exec(),
       NoteModel.updateMany(
         { userId, taskId, roadmapNodeId: { $ne: null } },
         { $set: { taskId: null } },
+        opts,
       ).exec(),
     ]);
   },
@@ -77,15 +84,18 @@ export const noteRepository = {
   async cleanupOnRoadmapNodesDelete(
     userId: Types.ObjectId,
     nodeIds: Types.ObjectId[],
+    session?: ClientSession,
   ): Promise<void> {
     if (nodeIds.length === 0) {
       return;
     }
+    const opts = session ? { session } : undefined;
     await Promise.all([
-      NoteModel.deleteMany({ userId, roadmapNodeId: { $in: nodeIds }, taskId: null }).exec(),
+      NoteModel.deleteMany({ userId, roadmapNodeId: { $in: nodeIds }, taskId: null }, opts).exec(),
       NoteModel.updateMany(
         { userId, roadmapNodeId: { $in: nodeIds }, taskId: { $ne: null } },
         { $set: { roadmapNodeId: null } },
+        opts,
       ).exec(),
     ]);
   },

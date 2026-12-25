@@ -1,5 +1,5 @@
 import type { RoadmapStatus } from '@pls/shared-types';
-import type { Types } from 'mongoose';
+import type { ClientSession, Types } from 'mongoose';
 import { RoadmapModel, type RoadmapDocument } from '../models/roadmap.model.js';
 
 export const roadmapRepository = {
@@ -7,8 +7,16 @@ export const roadmapRepository = {
     return RoadmapModel.find({ userId }).sort({ updatedAt: -1, createdAt: -1 }).exec();
   },
 
-  findByIdAndUser(id: Types.ObjectId, userId: Types.ObjectId): Promise<RoadmapDocument | null> {
-    return RoadmapModel.findOne({ _id: id, userId }).exec();
+  findByIdAndUser(
+    id: Types.ObjectId,
+    userId: Types.ObjectId,
+    session?: ClientSession,
+  ): Promise<RoadmapDocument | null> {
+    return RoadmapModel.findOne(
+      { _id: id, userId },
+      null,
+      session ? { session } : undefined,
+    ).exec();
   },
 
   create(data: {
@@ -41,7 +49,14 @@ export const roadmapRepository = {
     }).exec();
   },
 
-  deleteByIdAndUser(id: Types.ObjectId, userId: Types.ObjectId): Promise<RoadmapDocument | null> {
-    return RoadmapModel.findOneAndDelete({ _id: id, userId }).exec();
+  deleteByIdAndUser(
+    id: Types.ObjectId,
+    userId: Types.ObjectId,
+    session?: ClientSession,
+  ): Promise<RoadmapDocument | null> {
+    return RoadmapModel.findOneAndDelete(
+      { _id: id, userId },
+      session ? { session } : undefined,
+    ).exec();
   },
 };

@@ -1,5 +1,6 @@
 import type { Roadmap } from '@pls/shared-types';
 import type { CreateRoadmapInput, UpdateRoadmapInput } from '@pls/shared-validation';
+import { withOptionalTransaction } from '../config/database.js';
 import { toRoadmapDto } from '../models/roadmap.model.js';
 import { noteRepository } from '../repositories/note.repository.js';
 import { roadmapNodeRepository } from '../repositories/roadmap-node.repository.js';
@@ -86,21 +87,21 @@ export const roadmapService = {
     const userId = assertValidObjectId(userIdRaw, 'userId');
     const roadmapId = assertValidObjectId(roadmapIdRaw, 'roadmapId');
 
-    const existing = await roadmapRepository.findByIdAndUser(roadmapId, userId);
-    if (!existing) {
-      throw new AppError(404, 'ROADMAP_NOT_FOUND', 'Roadmap not found');
-    }
+    return withOptionalTransaction(async (session) => {
+      const existing = await roadmapRepository.findByIdAndUser(roadmapId, userId, session);
+      if (!existing) {
+        throw new AppError(404, 'ROADMAP_NOT_FOUND', 'Roadmap not found');
+      }
 
-    const nodes = await roadmapNodeRepository.findAllByRoadmapAndUser(roadmapId, userId);
-    const nodeIds = nodes.map((n) => n._id);
+      const nodes = await roadmapNodeRepository.findAllByRoadmapAndUser(roadmapId, userId, session);
+      const nodeIds = nodes.map((n) => n._id);
 
-    await Promise.all([
-      taskRepository.removeRoadmapNodeReferences(userId, nodeIds),
-      noteRepository.cleanupOnRoadmapNodesDelete(userId, nodeIds),
-      roadmapNodeRepository.deleteAllByRoadmapAndUser(roadmapId, userId),
-      roadmapRepository.deleteByIdAndUser(roadmapId, userId),
-    ]);
+      await taskRepository.removeRoadmapNodeReferences(userId, nodeIds, session);
+      await noteRepository.cleanupOnRoadmapNodesDelete(userId, nodeIds, session);
+      await roadmapNodeRepository.deleteAllByRoadmapAndUser(roadmapId, userId, session);
+      await roadmapRepository.deleteByIdAndUser(roadmapId, userId, session);
 
-    return { deleted: true, id: roadmapId.toString() };
+      return { deleted: true, id: roadmapId.toString() };
+    });
   },
 };

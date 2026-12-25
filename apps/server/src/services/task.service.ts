@@ -5,6 +5,7 @@ import type {
   UpdateTaskInput,
 } from '@pls/shared-validation';
 import type { Types } from 'mongoose';
+import { withOptionalTransaction } from '../config/database.js';
 import { toRoadmapNodeDto } from '../models/roadmap-node.model.js';
 import { toTaskDto, type TaskRecurrenceRecord } from '../models/task.model.js';
 import { folderRepository } from '../repositories/folder.repository.js';
@@ -226,13 +227,15 @@ export const taskService = {
     const userId = assertValidObjectId(userIdRaw, 'userId');
     const taskId = assertValidObjectId(taskIdRaw, 'taskId');
 
-    const deleted = await taskRepository.deleteByIdAndUser(taskId, userId);
-    if (!deleted) {
-      throw new AppError(404, 'TASK_NOT_FOUND', 'Task not found');
-    }
+    return withOptionalTransaction(async (session) => {
+      const deleted = await taskRepository.deleteByIdAndUser(taskId, userId, session);
+      if (!deleted) {
+        throw new AppError(404, 'TASK_NOT_FOUND', 'Task not found');
+      }
 
-    await noteRepository.cleanupOnTaskDelete(userId, taskId);
-    return { deleted: true, id: taskId.toString() };
+      await noteRepository.cleanupOnTaskDelete(userId, taskId, session);
+      return { deleted: true, id: taskId.toString() };
+    });
   },
 
   async linkRoadmapNode(

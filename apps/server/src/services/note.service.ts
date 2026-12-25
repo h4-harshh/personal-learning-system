@@ -4,8 +4,8 @@ import type {
   ListNotesQueryInput,
   UpdateNoteInput,
 } from '@pls/shared-validation';
-import type { Types } from 'mongoose';
-import { toNoteDto } from '../models/note.model.js';
+import type { FilterQuery, Types } from 'mongoose';
+import { toNoteDto, type NoteRecord } from '../models/note.model.js';
 import { noteRepository } from '../repositories/note.repository.js';
 import { roadmapNodeRepository } from '../repositories/roadmap-node.repository.js';
 import { taskRepository } from '../repositories/task.repository.js';
@@ -150,8 +150,28 @@ export const noteService = {
       return toNoteDto(existing);
     }
 
-    const updated = await noteRepository.updateByIdAndUser(noteId, userId, setFields);
+    const extraFilter: FilterQuery<NoteRecord> = {};
+    if (setFields['taskId'] === null && setFields['roadmapNodeId'] === undefined) {
+      extraFilter.roadmapNodeId = { $ne: null };
+    } else if (setFields['roadmapNodeId'] === null && setFields['taskId'] === undefined) {
+      extraFilter.taskId = { $ne: null };
+    }
+
+    const updated = await noteRepository.updateByIdAndUser(
+      noteId,
+      userId,
+      setFields,
+      extraFilter,
+    );
     if (!updated) {
+      const stillExists = await noteRepository.findByIdAndUser(noteId, userId);
+      if (stillExists) {
+        throw new AppError(
+          400,
+          'VALIDATION_ERROR',
+          'Note must remain linked to at least a task or a roadmap topic',
+        );
+      }
       throw new AppError(404, 'NOTE_NOT_FOUND', 'Note not found');
     }
     return toNoteDto(updated);

@@ -213,6 +213,46 @@ describe('Core Productivity Domain (Milestone 3)', () => {
         .send({ userId: '000000000000000000000000' });
       expect(badField.status).toBe(400);
     });
+
+    it('sorts tasks by semantic priority rank in both directions and validates due-date range', async () => {
+      for (const priority of ['low', 'urgent', 'medium', 'high'] as const) {
+        const res = await request(app)
+          .post(API_ROUTES.tasks)
+          .set('Authorization', `Bearer ${tokenA}`)
+          .send({ title: `Task ${priority}`, priority });
+        expect(res.status).toBe(201);
+      }
+
+      const descRes = await request(app)
+        .get(`${API_ROUTES.tasks}?sortBy=priority&sortOrder=desc`)
+        .set('Authorization', `Bearer ${tokenA}`);
+      expect(descRes.status).toBe(200);
+      expect(descRes.body.data.items.map((t: { priority: string }) => t.priority)).toEqual([
+        'urgent',
+        'high',
+        'medium',
+        'low',
+      ]);
+
+      const ascRes = await request(app)
+        .get(`${API_ROUTES.tasks}?sortBy=priority&sortOrder=asc`)
+        .set('Authorization', `Bearer ${tokenA}`);
+      expect(ascRes.status).toBe(200);
+      expect(ascRes.body.data.items.map((t: { priority: string }) => t.priority)).toEqual([
+        'low',
+        'medium',
+        'high',
+        'urgent',
+      ]);
+
+      const invertedDates = await request(app)
+        .get(
+          `${API_ROUTES.tasks}?dueAfter=2026-12-31T00:00:00.000Z&dueBefore=2026-01-01T00:00:00.000Z`,
+        )
+        .set('Authorization', `Bearer ${tokenA}`);
+      expect(invertedDates.status).toBe(400);
+      expect(invertedDates.body.error.code).toBe('VALIDATION_ERROR');
+    });
   });
 
   describe('Roadmaps, Hierarchical Nodes & Task Linking', () => {
@@ -387,6 +427,63 @@ describe('Core Productivity Domain (Milestone 3)', () => {
       expect(preservedDualNote.status).toBe(200);
       expect(preservedDualNote.body.data.taskId).toBeNull();
       expect(preservedDualNote.body.data.roadmapNodeId).toBe(nodeId);
+    });
+
+    it('enforces atomic note link invariant on sequential and concurrent unlinks', async () => {
+      const taskRes = await request(app)
+        .post(API_ROUTES.tasks)
+        .set('Authorization', `Bearer ${tokenA}`)
+        .send({ title: 'Concurrency Task' });
+      const taskId = taskRes.body.data.id as string;
+
+      const roadmapRes = await request(app)
+        .post(API_ROUTES.roadmaps)
+        .set('Authorization', `Bearer ${tokenA}`)
+        .send({ title: 'Concurrency Roadmap' });
+      const nodeRes = await request(app)
+        .post(`${API_ROUTES.roadmaps}/${roadmapRes.body.data.id}/nodes`)
+        .set('Authorization', `Bearer ${tokenA}`)
+        .send({ title: 'Concurrency Topic' });
+      const nodeId = nodeRes.body.data.id as string;
+
+      const dualNoteRes = await request(app)
+        .post(API_ROUTES.notes)
+        .set('Authorization', `Bearer ${tokenA}`)
+        .send({ title: 'Dual Note', content: 'Body', taskId, roadmapNodeId: nodeId });
+      expect(dualNoteRes.status).toBe(201);
+      const noteId = dualNoteRes.body.data.id as string;
+
+      // Concurrent requests attempting to clear different associations
+      const [clearTaskRes, clearNodeRes] = await Promise.all([
+        request(app)
+          .patch(`${API_ROUTES.notes}/${noteId}`)
+          .set('Authorization', `Bearer ${tokenA}`)
+          .send({ taskId: null }),
+        request(app)
+          .patch(`${API_ROUTES.notes}/${noteId}`)
+          .set('Authorization', `Bearer ${tokenA}`)
+          .send({ roadmapNodeId: null }),
+      ]);
+
+      const statuses = [clearTaskRes.status, clearNodeRes.status].sort();
+      expect(statuses).toEqual([200, 400]);
+
+      const noteAfter = await request(app)
+        .get(`${API_ROUTES.notes}/${noteId}`)
+        .set('Authorization', `Bearer ${tokenA}`);
+      expect(noteAfter.status).toBe(200);
+      expect(Boolean(noteAfter.body.data.taskId || noteAfter.body.data.roadmapNodeId)).toBe(true);
+
+      // Removing the remaining association sequentially is also rejected
+      const remainingPatch = noteAfter.body.data.taskId
+        ? { taskId: null }
+        : { roadmapNodeId: null };
+      const rejectFinal = await request(app)
+        .patch(`${API_ROUTES.notes}/${noteId}`)
+        .set('Authorization', `Bearer ${tokenA}`)
+        .send(remainingPatch);
+      expect(rejectFinal.status).toBe(400);
+      expect(rejectFinal.body.error.code).toBe('VALIDATION_ERROR');
     });
   });
 

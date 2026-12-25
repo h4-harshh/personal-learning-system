@@ -1,6 +1,7 @@
 import type { Folder, FolderTreeNode } from '@pls/shared-types';
 import type { CreateFolderInput, UpdateFolderInput } from '@pls/shared-validation';
 import type { Types } from 'mongoose';
+import { withOptionalTransaction } from '../config/database.js';
 import { toFolderDto } from '../models/folder.model.js';
 import { folderRepository } from '../repositories/folder.repository.js';
 import { taskRepository } from '../repositories/task.repository.js';
@@ -173,16 +174,18 @@ export const folderService = {
     const userId = assertValidObjectId(userIdRaw, 'userId');
     const folderId = assertValidObjectId(folderIdRaw, 'folderId');
 
-    const existing = await folderRepository.findByIdAndUser(folderId, userId);
-    if (!existing) {
-      throw new AppError(404, 'FOLDER_NOT_FOUND', 'Folder not found');
-    }
+    return withOptionalTransaction(async (session) => {
+      const existing = await folderRepository.findByIdAndUser(folderId, userId, session);
+      if (!existing) {
+        throw new AppError(404, 'FOLDER_NOT_FOUND', 'Folder not found');
+      }
 
-    // Safe policy: promote child folders to deleted folder's parent and unlink from tasks without deleting tasks
-    await folderRepository.reparentChildren(userId, folderId, existing.parentId);
-    await taskRepository.removeFolderReference(userId, folderId);
-    await folderRepository.deleteByIdAndUser(folderId, userId);
+      // Safe policy: promote child folders to deleted folder's parent and unlink from tasks without deleting tasks
+      await folderRepository.reparentChildren(userId, folderId, existing.parentId, session);
+      await taskRepository.removeFolderReference(userId, folderId, session);
+      await folderRepository.deleteByIdAndUser(folderId, userId, session);
 
-    return { deleted: true, id: folderId.toString() };
+      return { deleted: true, id: folderId.toString() };
+    });
   },
 };

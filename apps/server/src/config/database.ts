@@ -69,3 +69,42 @@ export async function disconnectDatabase(): Promise<void> {
     await mongoose.disconnect();
   }
 }
+
+function isUnsupportedTransactionError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) {
+    return false;
+  }
+  const err = error as { code?: unknown; codeName?: unknown; message?: unknown };
+  if (err.code === 20 || err.codeName === 'IllegalOperation') {
+    return true;
+  }
+  return (
+    typeof err.message === 'string' &&
+    err.message.includes('Transaction numbers are only allowed on a replica set member or mongos')
+  );
+}
+
+/**
+ * Executes a multi-document operation inside a MongoDB transaction when supported.
+ * Falls back to non-transactional execution only on standalone deployments that
+ * explicitly reject transactions; all other errors propagate unchanged.
+ */
+export async function withOptionalTransaction<T>(
+  operation: (session?: mongoose.ClientSession) => Promise<T>,
+): Promise<T> {
+  const session = await mongoose.startSession();
+  try {
+    let result!: T;
+    await session.withTransaction(async () => {
+      result = await operation(session);
+    });
+    return result;
+  } catch (error) {
+    if (isUnsupportedTransactionError(error)) {
+      return await operation(undefined);
+    }
+    throw error;
+  } finally {
+    await session.endSession();
+  }
+}

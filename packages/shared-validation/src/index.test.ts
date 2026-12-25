@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  listTasksQuerySchema,
   paginationQuerySchema,
   registerSchema,
   updatePreferencesSchema,
@@ -39,5 +40,32 @@ describe('shared-validation', () => {
   it('rejects unknown fields in updateProfileSchema and updatePreferencesSchema', () => {
     expect(updateProfileSchema.safeParse({ name: 'Bob', isActive: false }).success).toBe(false);
     expect(updatePreferencesSchema.safeParse({ theme: 'dark', role: 'admin' }).success).toBe(false);
+  });
+
+  it('validates task due-date ranges in listTasksQuerySchema', () => {
+    const validRange = listTasksQuerySchema.safeParse({
+      dueAfter: '2026-01-01T00:00:00.000Z',
+      dueBefore: '2026-01-10T00:00:00.000Z',
+    });
+    expect(validRange.success).toBe(true);
+
+    const equalRange = listTasksQuerySchema.safeParse({
+      dueAfter: '2026-01-05T00:00:00.000Z',
+      dueBefore: '2026-01-05T00:00:00.000Z',
+    });
+    expect(equalRange.success).toBe(true);
+
+    const invertedRange = listTasksQuerySchema.safeParse({
+      dueAfter: '2026-01-10T00:00:00.000Z',
+      dueBefore: '2026-01-01T00:00:00.000Z',
+    });
+    expect(invertedRange.success).toBe(false);
+
+    expect(
+      listTasksQuerySchema.safeParse({ dueAfter: '2026-01-01T00:00:00.000Z' }).success,
+    ).toBe(true);
+    expect(
+      listTasksQuerySchema.safeParse({ dueBefore: '2026-01-10T00:00:00.000Z' }).success,
+    ).toBe(true);
   });
 });

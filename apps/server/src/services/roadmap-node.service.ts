@@ -5,6 +5,7 @@ import type {
   UpdateRoadmapNodeInput,
 } from '@pls/shared-validation';
 import type { Types } from 'mongoose';
+import { withOptionalTransaction } from '../config/database.js';
 import { toRoadmapNodeDto } from '../models/roadmap-node.model.js';
 import { noteRepository } from '../repositories/note.repository.js';
 import { roadmapNodeRepository } from '../repositories/roadmap-node.repository.js';
@@ -210,45 +211,49 @@ export const roadmapNodeService = {
     const userId = assertValidObjectId(userIdRaw, 'userId');
     const nodeId = assertValidObjectId(nodeIdRaw, 'nodeId');
 
-    const existing = await roadmapNodeRepository.findByIdAndUser(nodeId, userId);
-    if (!existing) {
-      throw new AppError(404, 'ROADMAP_NODE_NOT_FOUND', 'Roadmap topic not found');
-    }
-
-    const allNodes = await roadmapNodeRepository.findAllByRoadmapAndUser(existing.roadmapId, userId);
-    const childrenByParent = new Map<string, Types.ObjectId[]>();
-    for (const node of allNodes) {
-      if (node.parentId) {
-        const key = node.parentId.toString();
-        const list = childrenByParent.get(key) ?? [];
-        list.push(node._id);
-        childrenByParent.set(key, list);
+    return withOptionalTransaction(async (session) => {
+      const existing = await roadmapNodeRepository.findByIdAndUser(nodeId, userId, session);
+      if (!existing) {
+        throw new AppError(404, 'ROADMAP_NODE_NOT_FOUND', 'Roadmap topic not found');
       }
-    }
 
-    const toDelete: Types.ObjectId[] = [];
-    const queue: Types.ObjectId[] = [nodeId];
-    const seen = new Set<string>([nodeId.toString()]);
-
-    while (queue.length > 0) {
-      const current = queue.shift()!;
-      toDelete.push(current);
-      const children = childrenByParent.get(current.toString()) ?? [];
-      for (const childId of children) {
-        const childKey = childId.toString();
-        if (!seen.has(childKey)) {
-          seen.add(childKey);
-          queue.push(childId);
+      const allNodes = await roadmapNodeRepository.findAllByRoadmapAndUser(
+        existing.roadmapId,
+        userId,
+        session,
+      );
+      const childrenByParent = new Map<string, Types.ObjectId[]>();
+      for (const node of allNodes) {
+        if (node.parentId) {
+          const key = node.parentId.toString();
+          const list = childrenByParent.get(key) ?? [];
+          list.push(node._id);
+          childrenByParent.set(key, list);
         }
       }
-    }
 
-    await Promise.all([
-      taskRepository.removeRoadmapNodeReferences(userId, toDelete),
-      noteRepository.cleanupOnRoadmapNodesDelete(userId, toDelete),
-      roadmapNodeRepository.deleteManyByIdsAndUser(toDelete, userId),
-    ]);
+      const toDelete: Types.ObjectId[] = [];
+      const queue: Types.ObjectId[] = [nodeId];
+      const seen = new Set<string>([nodeId.toString()]);
 
-    return { deleted: true, id: nodeId.toString() };
+      while (queue.length > 0) {
+        const current = queue.shift()!;
+        toDelete.push(current);
+        const children = childrenByParent.get(current.toString()) ?? [];
+        for (const childId of children) {
+          const childKey = childId.toString();
+          if (!seen.has(childKey)) {
+            seen.add(childKey);
+            queue.push(childId);
+          }
+        }
+      }
+
+      await taskRepository.removeRoadmapNodeReferences(userId, toDelete, session);
+      await noteRepository.cleanupOnRoadmapNodesDelete(userId, toDelete, session);
+      await roadmapNodeRepository.deleteManyByIdsAndUser(toDelete, userId, session);
+
+      return { deleted: true, id: nodeId.toString() };
+    });
   },
 };

@@ -1,4 +1,4 @@
-import type { Types } from 'mongoose';
+import type { ClientSession, Types } from 'mongoose';
 import { TagModel, type TagDocument } from '../models/tag.model.js';
 
 export const tagRepository = {
@@ -52,7 +52,14 @@ export const tagRepository = {
     }).exec();
   },
 
-  deleteByIdAndUser(id: Types.ObjectId, userId: Types.ObjectId): Promise<TagDocument | null> {
-    return TagModel.findOneAndDelete({ _id: id, userId }).exec();
+  deleteByIdAndUser(
+    id: Types.ObjectId,
+    userId: Types.ObjectId,
+    session?: ClientSession,
+  ): Promise<TagDocument | null> {
+    return TagModel.findOneAndDelete(
+      { _id: id, userId },
+      session ? { session } : undefined,
+    ).exec();
   },
 };

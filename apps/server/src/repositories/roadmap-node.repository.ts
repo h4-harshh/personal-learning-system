@@ -1,19 +1,28 @@
 import type { RoadmapNodeStatus, RoadmapNodeType } from '@pls/shared-types';
-import type { Types } from 'mongoose';
+import type { ClientSession, Types } from 'mongoose';
 import { RoadmapNodeModel, type RoadmapNodeDocument } from '../models/roadmap-node.model.js';
 
 export const roadmapNodeRepository = {
   findAllByRoadmapAndUser(
     roadmapId: Types.ObjectId,
     userId: Types.ObjectId,
+    session?: ClientSession,
   ): Promise<RoadmapNodeDocument[]> {
-    return RoadmapNodeModel.find({ roadmapId, userId })
+    return RoadmapNodeModel.find({ roadmapId, userId }, null, session ? { session } : undefined)
       .sort({ position: 1, createdAt: 1 })
       .exec();
   },
 
-  findByIdAndUser(id: Types.ObjectId, userId: Types.ObjectId): Promise<RoadmapNodeDocument | null> {
-    return RoadmapNodeModel.findOne({ _id: id, userId }).exec();
+  findByIdAndUser(
+    id: Types.ObjectId,
+    userId: Types.ObjectId,
+    session?: ClientSession,
+  ): Promise<RoadmapNodeDocument | null> {
+    return RoadmapNodeModel.findOne(
+      { _id: id, userId },
+      null,
+      session ? { session } : undefined,
+    ).exec();
   },
 
   findManyByIdsAndUser(
@@ -66,17 +75,28 @@ export const roadmapNodeRepository = {
     }).exec();
   },
 
-  async deleteManyByIdsAndUser(ids: Types.ObjectId[], userId: Types.ObjectId): Promise<void> {
+  async deleteManyByIdsAndUser(
+    ids: Types.ObjectId[],
+    userId: Types.ObjectId,
+    session?: ClientSession,
+  ): Promise<void> {
     if (ids.length === 0) {
       return;
     }
-    await RoadmapNodeModel.deleteMany({ _id: { $in: ids }, userId }).exec();
+    await RoadmapNodeModel.deleteMany(
+      { _id: { $in: ids }, userId },
+      session ? { session } : undefined,
+    ).exec();
   },
 
   async deleteAllByRoadmapAndUser(
     roadmapId: Types.ObjectId,
     userId: Types.ObjectId,
+    session?: ClientSession,
   ): Promise<void> {
-    await RoadmapNodeModel.deleteMany({ roadmapId, userId }).exec();
+    await RoadmapNodeModel.deleteMany(
+      { roadmapId, userId },
+      session ? { session } : undefined,
+    ).exec();
   },
 };
