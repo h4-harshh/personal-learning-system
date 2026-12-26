@@ -1,38 +1,95 @@
-import { APP_CONFIG } from '@pls/config';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
-import { useAppUiStore } from './store/app-ui';
+import { Calendar, CheckSquare, FileText, FolderKanban, Map } from 'lucide-react';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { AuthGuard } from './components/auth/AuthGuard';
+import { AppShell } from './components/layout/AppShell';
+import { DashboardPage } from './pages/DashboardPage';
+import { LoginPage } from './pages/LoginPage';
+import { ModulePlaceholderPage } from './pages/ModulePlaceholderPage';
+import { RegisterPage } from './pages/RegisterPage';
+import { SettingsPage } from './pages/SettingsPage';
 
-const queryClient = new QueryClient();
-
-function HomePage() {
-  const initialized = useAppUiStore((state) => state.initialized);
-
-  return (
-    <main className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-6">
-      <section className="max-w-lg w-full rounded-xl border border-slate-800 bg-slate-900 p-8 shadow-lg">
-        <p className="text-xs font-semibold uppercase tracking-widest text-indigo-400">
-          {APP_CONFIG.shortName}
-        </p>
-        <h1 className="mt-2 text-2xl font-bold text-white">{APP_CONFIG.name}</h1>
-        <p className="mt-3 text-sm text-slate-300">
-          Web workspace initialized with React, Vite, TypeScript, Tailwind CSS, React Router,
-          TanStack Query, and Zustand.
-        </p>
-        <div className="mt-6 rounded-lg bg-slate-950/70 px-4 py-3 text-xs text-slate-400">
-          Status: {initialized ? 'Foundation Ready' : 'Initializing'}
-        </div>
-      </section>
-    </main>
-  );
-}
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: 1,
+      refetchOnWindowFocus: false,
+    },
+  },
+});
 
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <Routes>
-          <Route path="/" element={<HomePage />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+
+          <Route element={<AuthGuard />}>
+            <Route element={<AppShell />}>
+              <Route path="/dashboard" element={<DashboardPage />} />
+              <Route
+                path="/tasks"
+                element={
+                  <ModulePlaceholderPage
+                    title="My Tasks"
+                    description="Manage daily tasks, priorities, due dates, and recurrences."
+                    icon={CheckSquare}
+                    endpointHint="/api/v1/tasks"
+                  />
+                }
+              />
+              <Route
+                path="/calendar"
+                element={
+                  <ModulePlaceholderPage
+                    title="Calendar"
+                    description="Schedule tasks, deadlines, and revision sessions."
+                    icon={Calendar}
+                    endpointHint="/api/v1/tasks?dueAfter=...&dueBefore=..."
+                  />
+                }
+              />
+              <Route
+                path="/folders"
+                element={
+                  <ModulePlaceholderPage
+                    title="Folders"
+                    description="Organize tasks across nested folders and tags."
+                    icon={FolderKanban}
+                    endpointHint="/api/v1/folders"
+                  />
+                }
+              />
+              <Route
+                path="/roadmaps"
+                element={
+                  <ModulePlaceholderPage
+                    title="Learning Roadmaps"
+                    description="Track structured roadmaps, topics, and linked tasks."
+                    icon={Map}
+                    endpointHint="/api/v1/roadmaps"
+                  />
+                }
+              />
+              <Route
+                path="/notes"
+                element={
+                  <ModulePlaceholderPage
+                    title="Notes"
+                    description="Write Markdown notes linked to tasks and roadmap topics."
+                    icon={FileText}
+                    endpointHint="/api/v1/notes"
+                  />
+                }
+              />
+              <Route path="/settings" element={<SettingsPage />} />
+            </Route>
+          </Route>
+
+          <Route path="/" element={<Navigate to="/dashboard" replace />} />
+          <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Routes>
       </BrowserRouter>
     </QueryClientProvider>

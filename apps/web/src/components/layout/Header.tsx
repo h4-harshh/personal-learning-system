@@ -1,0 +1,153 @@
+import { LogIn, LogOut, Menu, Moon, Search, Settings, Sun, User as UserIcon } from 'lucide-react';
+import { useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { logoutAuthSession } from '../../lib/api';
+import { useAppUiStore } from '../../store/app-ui';
+import { useAuthStore } from '../../store/auth';
+import { useThemeStore } from '../../store/theme';
+import {
+  Breadcrumbs,
+  Button,
+  Dialog,
+  DropdownMenu,
+  Input,
+  Tooltip,
+  type DropdownMenuItem,
+} from '../ui';
+import { ROUTE_META } from './nav-config';
+
+export function Header() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const setMobileNavOpen = useAppUiStore((s) => s.setMobileNavOpen);
+  const searchOpen = useAppUiStore((s) => s.searchOpen);
+  const setSearchOpen = useAppUiStore((s) => s.setSearchOpen);
+  const resolvedTheme = useThemeStore((s) => s.resolvedTheme);
+  const toggleTheme = useThemeStore((s) => s.toggleTheme);
+  const user = useAuthStore((s) => s.user);
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const meta = ROUTE_META[location.pathname] ?? {
+    title: 'Personal Learning System',
+    breadcrumbs: [{ label: 'Workspace', to: '/dashboard' }],
+  };
+
+  const profileMenuItems: DropdownMenuItem[] = user
+    ? [
+        {
+          id: 'settings',
+          label: 'Settings',
+          icon: <Settings className="h-3.5 w-3.5" />,
+          onSelect: () => navigate('/settings'),
+        },
+        {
+          id: 'logout',
+          label: 'Sign out',
+          icon: <LogOut className="h-3.5 w-3.5" />,
+          danger: true,
+          onSelect: () => void logoutAuthSession().then(() => navigate('/login')),
+        },
+      ]
+    : [
+        {
+          id: 'login',
+          label: 'Sign in',
+          icon: <LogIn className="h-3.5 w-3.5" />,
+          onSelect: () => navigate('/login'),
+        },
+        {
+          id: 'settings',
+          label: 'Settings',
+          icon: <Settings className="h-3.5 w-3.5" />,
+          onSelect: () => navigate('/settings'),
+        },
+      ];
+
+  return (
+    <>
+      <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-zinc-200/80 bg-white/85 px-4 backdrop-blur-md sm:px-6 dark:border-zinc-800/80 dark:bg-zinc-950/85">
+        <div className="flex min-w-0 items-center gap-3">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setMobileNavOpen(true)}
+            aria-label="Open navigation menu"
+            className="md:hidden"
+          >
+            <Menu className="h-4 w-4" />
+          </Button>
+          <div className="min-w-0">
+            <h1 className="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              {meta.title}
+            </h1>
+            <div className="hidden sm:block">
+              <Breadcrumbs items={meta.breadcrumbs} />
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setSearchOpen(true)}
+            aria-label="Search workspace"
+            className="hidden h-8 w-48 justify-start text-zinc-400 sm:inline-flex dark:text-zinc-500"
+          >
+            <Search className="h-3.5 w-3.5" />
+            <span className="text-xs font-normal">Search...</span>
+          </Button>
+
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setSearchOpen(true)}
+            aria-label="Search"
+            className="sm:hidden"
+          >
+            <Search className="h-4 w-4" />
+          </Button>
+
+          <Tooltip content={resolvedTheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={toggleTheme}
+              aria-label="Toggle theme"
+            >
+              {resolvedTheme === 'dark' ? (
+                <Sun className="h-4 w-4" />
+              ) : (
+                <Moon className="h-4 w-4" />
+              )}
+            </Button>
+          </Tooltip>
+
+          <DropdownMenu
+            items={profileMenuItems}
+            trigger={
+              <Button variant="ghost" size="icon" aria-label="User profile menu">
+                <UserIcon className="h-4 w-4" />
+              </Button>
+            }
+          />
+        </div>
+      </header>
+
+      <Dialog
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        title="Quick Search"
+        description="Search across tasks, roadmaps, and notes (connects to API in Milestone 4.2+)."
+      >
+        <Input
+          autoFocus
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Type to search..."
+          leftIcon={<Search className="h-4 w-4" />}
+        />
+      </Dialog>
+    </>
+  );
+}
