@@ -1,35 +1,61 @@
 import { APP_CONFIG } from '@pls/config';
-import { BookOpen } from 'lucide-react';
+import { loginSchema } from '@pls/shared-validation';
+import { BookOpen, Eye, EyeOff } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input } from '../components/ui';
 import { apiClient } from '../lib/api';
 import { getErrorMessage } from '../lib/error';
 import { useAuthStore } from '../store/auth';
+import { useThemeStore } from '../store/theme';
+
+interface LoginFieldErrors {
+  email?: string;
+  password?: string;
+}
 
 export function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const setSession = useAuthStore((s) => s.setSession);
+  const setTheme = useThemeStore((s) => s.setTheme);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<LoginFieldErrors>({});
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname ?? '/dashboard';
+  const fromState = (location.state as { from?: { pathname?: string; search?: string } } | null)
+    ?.from;
+  const redirectTarget = fromState?.pathname
+    ? `${fromState.pathname}${fromState.search ?? ''}`
+    : '/dashboard';
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    setSubmitting(true);
+    setFieldErrors({});
 
+    const parsed = loginSchema.safeParse({ email, password });
+    if (!parsed.success) {
+      const flattened = parsed.error.flatten().fieldErrors;
+      setFieldErrors({
+        email: flattened.email?.[0],
+        password: flattened.password?.[0],
+      });
+      return;
+    }
+
+    setSubmitting(true);
     try {
-      const res = await apiClient.login({ email, password });
+      const res = await apiClient.login(parsed.data);
       setSession(res.data.user, res.data.accessToken);
-      navigate(from, { replace: true });
+      setTheme(res.data.user.preferences.theme);
+      navigate(redirectTarget, { replace: true });
     } catch (err) {
-      setError(getErrorMessage(err, 'Unable to sign in'));
+      setError(getErrorMessage(err, 'Invalid email or password'));
     } finally {
       setSubmitting(false);
     }
@@ -56,7 +82,7 @@ export function LoginPage() {
             <CardDescription>Enter your account credentials to continue.</CardDescription>
           </CardHeader>
           <CardContent>
-            <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+            <form onSubmit={(e) => void handleSubmit(e)} noValidate className="space-y-4">
               {error ? (
                 <div
                   role="alert"
@@ -70,20 +96,32 @@ export function LoginPage() {
                 label="Email"
                 type="email"
                 autoComplete="email"
-                required
+                disabled={submitting}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
+                error={fieldErrors.email}
                 placeholder="you@example.com"
               />
 
               <Input
                 label="Password"
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 autoComplete="current-password"
-                required
+                disabled={submitting}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
+                error={fieldErrors.password}
                 placeholder="••••••••"
+                rightElement={
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="rounded p-1 text-zinc-400 hover:text-zinc-600 dark:text-zinc-500 dark:hover:text-zinc-300 cursor-pointer"
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                }
               />
 
               <Button type="submit" loading={submitting} className="w-full">

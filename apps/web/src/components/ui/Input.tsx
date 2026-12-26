@@ -6,6 +6,7 @@ export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   error?: string;
   hint?: string;
   leftIcon?: ReactNode;
+  rightElement?: ReactNode;
 }
 
 export function Input({
@@ -13,6 +14,7 @@ export function Input({
   error,
   hint,
   leftIcon,
+  rightElement,
   className,
   id,
   ...props
@@ -44,6 +46,7 @@ export function Input({
           className={cn(
             'h-9 w-full rounded-lg border bg-white px-3 text-sm text-zinc-900 placeholder:text-zinc-400 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 disabled:cursor-not-allowed disabled:opacity-50',
             leftIcon ? 'pl-9' : '',
+            rightElement ? 'pr-9' : '',
             error
               ? 'border-red-500 dark:border-red-500'
               : 'border-zinc-200 hover:border-zinc-300 dark:border-zinc-800 dark:hover:border-zinc-700',
@@ -51,6 +54,9 @@ export function Input({
           )}
           {...props}
         />
+        {rightElement ? (
+          <span className="absolute right-2 flex items-center">{rightElement}</span>
+        ) : null}
       </div>
       {error ? (
         <p id={messageId} className="text-xs text-red-600 dark:text-red-400">

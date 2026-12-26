@@ -18,6 +18,7 @@
     "@pls/config": "workspace:*",
     "@pls/shared-types": "workspace:*",
     "@pls/shared-utils": "workspace:*",
+    "@pls/shared-validation": "workspace:*",
     "@tanstack/react-query": "^5.67.2",
     "lucide-react": "^1.96.0",
     "react": "19.3.0",

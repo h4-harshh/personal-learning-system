@@ -1,31 +1,68 @@
 import { APP_CONFIG } from '@pls/config';
-import { BookOpen } from 'lucide-react';
+import { registerSchema } from '@pls/shared-validation';
+import { BookOpen, Eye, EyeOff } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input } from '../components/ui';
 import { apiClient } from '../lib/api';
 import { getErrorMessage } from '../lib/error';
 import { useAuthStore } from '../store/auth';
+import { useThemeStore } from '../store/theme';
+
+interface RegisterFieldErrors {
+  name?: string;
+  email?: string;
+  password?: string;
+  confirmPassword?: string;
+}
 
 export function RegisterPage() {
   const navigate = useNavigate();
   const setSession = useAuthStore((s) => s.setSession);
+  const setTheme = useThemeStore((s) => s.setTheme);
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<RegisterFieldErrors>({});
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    setSubmitting(true);
+    setFieldErrors({});
 
+    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    const parsed = registerSchema.safeParse({ name, email, password, timezone });
+    const nextFieldErrors: RegisterFieldErrors = {};
+
+    if (!parsed.success) {
+      const flattened = parsed.error.flatten().fieldErrors;
+      nextFieldErrors.name = flattened.name?.[0];
+      nextFieldErrors.email = flattened.email?.[0];
+      nextFieldErrors.password = flattened.password?.[0];
+    }
+
+    if (password !== confirmPassword) {
+      nextFieldErrors.confirmPassword = 'Passwords do not match';
+    }
+
+    if (
+      !parsed.success ||
+      nextFieldErrors.confirmPassword !== undefined
+    ) {
+      setFieldErrors(nextFieldErrors);
+      return;
+    }
+
+    setSubmitting(true);
     try {
-      const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-      const res = await apiClient.register({ name, email, password, timezone });
+      const res = await apiClient.register(parsed.data);
       setSession(res.data.user, res.data.accessToken);
+      setTheme(res.data.user.preferences.theme);
       navigate('/dashboard', { replace: true });
     } catch (err) {
       setError(getErrorMessage(err, 'Unable to create account'));
@@ -55,7 +92,7 @@ export function RegisterPage() {
             <CardDescription>Start organizing tasks, roadmaps, and notes.</CardDescription>
           </CardHeader>
           <CardContent>
-            <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+            <form onSubmit={(e) => void handleSubmit(e)} noValidate className="space-y-4">
               {error ? (
                 <div
                   role="alert"
@@ -69,9 +106,10 @@ export function RegisterPage() {
                 label="Full name"
                 type="text"
                 autoComplete="name"
-                required
+                disabled={submitting}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
+                error={fieldErrors.name}
                 placeholder="Alex Learner"
               />
 
@@ -79,20 +117,44 @@ export function RegisterPage() {
                 label="Email"
                 type="email"
                 autoComplete="email"
-                required
+                disabled={submitting}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
+                error={fieldErrors.email}
                 placeholder="you@example.com"
               />
 
               <Input
                 label="Password"
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 autoComplete="new-password"
-                required
+                disabled={submitting}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Min 8 chars, upper, lower & number"
+                error={fieldErrors.password}
+                hint="Min 8 chars with uppercase, lowercase, and a number"
+                placeholder="••••••••"
+                rightElement={
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="rounded p-1 text-zinc-400 hover:text-zinc-600 dark:text-zinc-500 dark:hover:text-zinc-300 cursor-pointer"
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                }
+              />
+
+              <Input
+                label="Confirm password"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="new-password"
+                disabled={submitting}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                error={fieldErrors.confirmPassword}
+                placeholder="••••••••"
               />
 
               <Button type="submit" loading={submitting} className="w-full">

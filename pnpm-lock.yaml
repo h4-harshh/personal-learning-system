@@ -349,6 +349,9 @@ importers:
       '@pls/shared-utils':
         specifier: workspace:*
         version: link:../../packages/shared-utils
+      '@pls/shared-validation':
+        specifier: workspace:*
+        version: link:../../packages/shared-validation
       '@tanstack/react-query':
         specifier: ^5.67.2
         version: 5.108.9(@types/react@19.3.4)(react@19.3.0)
