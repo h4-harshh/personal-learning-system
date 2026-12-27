@@ -5,6 +5,8 @@ export interface NoteListFilter {
   userId: Types.ObjectId;
   taskId?: Types.ObjectId;
   roadmapNodeId?: Types.ObjectId;
+  folderId?: Types.ObjectId;
+  tagId?: Types.ObjectId;
   searchRegex?: RegExp;
 }
 
@@ -20,6 +22,12 @@ export const noteRepository = {
     }
     if (filter.roadmapNodeId) {
       query.roadmapNodeId = filter.roadmapNodeId;
+    }
+    if (filter.folderId) {
+      query.folderIds = filter.folderId;
+    }
+    if (filter.tagId) {
+      query.tagIds = filter.tagId;
     }
     if (filter.searchRegex) {
       query.$or = [{ title: filter.searchRegex }, { content: filter.searchRegex }];
@@ -44,6 +52,8 @@ export const noteRepository = {
     content: string;
     taskId: Types.ObjectId | null;
     roadmapNodeId: Types.ObjectId | null;
+    folderIds: Types.ObjectId[];
+    tagIds: Types.ObjectId[];
   }): Promise<NoteDocument> {
     return NoteModel.create(data);
   },
@@ -98,5 +108,29 @@ export const noteRepository = {
         opts,
       ).exec(),
     ]);
+  },
+
+  async removeFolderReference(
+    userId: Types.ObjectId,
+    folderId: Types.ObjectId,
+    session?: ClientSession,
+  ): Promise<void> {
+    await NoteModel.updateMany(
+      { userId, folderIds: folderId },
+      { $pull: { folderIds: folderId } },
+      session ? { session } : undefined,
+    ).exec();
+  },
+
+  async removeTagReference(
+    userId: Types.ObjectId,
+    tagId: Types.ObjectId,
+    session?: ClientSession,
+  ): Promise<void> {
+    await NoteModel.updateMany(
+      { userId, tagIds: tagId },
+      { $pull: { tagIds: tagId } },
+      session ? { session } : undefined,
+    ).exec();
   },
 };

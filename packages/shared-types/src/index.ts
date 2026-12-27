@@ -328,6 +328,8 @@ export interface Note {
   content: string;
   taskId: EntityId | null;
   roadmapNodeId: EntityId | null;
+  folderIds: EntityId[];
+  tagIds: EntityId[];
   createdAt: ISODateString;
   updatedAt: ISODateString;
 }
@@ -337,6 +339,8 @@ export interface CreateNoteRequest {
   content?: string;
   taskId?: EntityId | null;
   roadmapNodeId?: EntityId | null;
+  folderIds?: EntityId[];
+  tagIds?: EntityId[];
 }
 
 export interface UpdateNoteRequest {
@@ -344,6 +348,8 @@ export interface UpdateNoteRequest {
   content?: string;
   taskId?: EntityId | null;
   roadmapNodeId?: EntityId | null;
+  folderIds?: EntityId[];
+  tagIds?: EntityId[];
 }
 
 export interface ListNotesQuery {
@@ -351,6 +357,8 @@ export interface ListNotesQuery {
   limit?: number;
   taskId?: EntityId;
   roadmapNodeId?: EntityId;
+  folderId?: EntityId;
+  tagId?: EntityId;
   search?: string;
 }
 

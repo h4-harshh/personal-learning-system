@@ -56,10 +56,19 @@ export function Header() {
                 { label: 'Detail' },
               ],
             }
-          : {
-              title: 'Personal Learning System',
-              breadcrumbs: [{ label: 'Workspace', to: '/dashboard' }],
-            });
+          : location.pathname.startsWith('/notes/')
+            ? {
+                title: 'Notes',
+                breadcrumbs: [
+                  { label: 'Workspace', to: '/dashboard' },
+                  { label: 'Notes', to: '/notes' },
+                  { label: 'Editor' },
+                ],
+              }
+            : {
+                title: 'Personal Learning System',
+                breadcrumbs: [{ label: 'Workspace', to: '/dashboard' }],
+              });
 
   const profileMenuItems: DropdownMenuItem[] = user
     ? [

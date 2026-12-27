@@ -8,6 +8,7 @@ import { PriorityBadge, StatusBadge } from './TaskBadge';
 export interface TaskDetailDialogProps {
   task: Task | null;
   onClose: () => void;
+  onOpenNotes?: (task: Task) => void;
   onEdit: (task: Task) => void;
   folders: Folder[];
   tags: Tag[];
@@ -17,6 +18,7 @@ export interface TaskDetailDialogProps {
 export function TaskDetailDialog({
   task,
   onClose,
+  onOpenNotes,
   onEdit,
   folders,
   tags,
@@ -38,6 +40,17 @@ export function TaskDetailDialog({
           <Button variant="outline" onClick={onClose}>
             Close
           </Button>
+          {onOpenNotes ? (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                onClose();
+                onOpenNotes(task);
+              }}
+            >
+              Notes
+            </Button>
+          ) : null}
           <Button
             onClick={() => {
               onClose();

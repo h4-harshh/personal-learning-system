@@ -1,5 +1,5 @@
 import type { Folder, Tag, Task, TaskPriority, TaskStatus } from '@pls/shared-types';
-import { Calendar, Check, Pencil, Trash2 } from 'lucide-react';
+import { Calendar, Check, FileText, Pencil, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Button, cn } from '../../../components/ui';
 import { formatTaskDueDate } from '../utils/date-boundaries';
@@ -14,6 +14,7 @@ export interface TaskRowProps {
   onChangeStatus: (task: Task, status: TaskStatus) => void;
   onChangePriority: (task: Task, priority: TaskPriority) => void;
   onOpenDetail: (task: Task) => void;
+  onOpenNotes?: (task: Task) => void;
   onEdit: (task: Task) => void;
   onDelete: (task: Task) => void;
 }
@@ -27,6 +28,7 @@ export function TaskRow({
   onChangeStatus,
   onChangePriority,
   onOpenDetail,
+  onOpenNotes,
   onEdit,
   onDelete,
 }: TaskRowProps) {
@@ -144,6 +146,19 @@ export function TaskRow({
           <option value="high">High</option>
           <option value="urgent">Urgent</option>
         </select>
+
+        {onOpenNotes ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => onOpenNotes(task)}
+            aria-label={`Notes for ${task.title}`}
+            className="h-7 px-2 text-xs"
+          >
+            <FileText className="h-3.5 w-3.5" />
+            <span>Notes</span>
+          </Button>
+        ) : null}
 
         <Button
           variant="ghost"

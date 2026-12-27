@@ -6,11 +6,34 @@ import type {
 } from '@pls/shared-validation';
 import type { FilterQuery, Types } from 'mongoose';
 import { toNoteDto, type NoteRecord } from '../models/note.model.js';
+import { folderRepository } from '../repositories/folder.repository.js';
 import { noteRepository } from '../repositories/note.repository.js';
 import { roadmapNodeRepository } from '../repositories/roadmap-node.repository.js';
+import { tagRepository } from '../repositories/tag.repository.js';
 import { taskRepository } from '../repositories/task.repository.js';
 import { AppError } from '../utils/app-error.js';
-import { assertValidObjectId, escapeRegex } from '../utils/object-id.js';
+import { assertValidObjectId, dedupeObjectIds, escapeRegex } from '../utils/object-id.js';
+
+async function validateFolderIds(
+  userId: Types.ObjectId,
+  rawIds: string[],
+): Promise<Types.ObjectId[]> {
+  const ids = dedupeObjectIds(rawIds, 'folderId');
+  const count = await folderRepository.countOwnedByIds(ids, userId);
+  if (count !== ids.length) {
+    throw new AppError(400, 'INVALID_REFERENCE', 'One or more folders do not exist');
+  }
+  return ids;
+}
+
+async function validateTagIds(userId: Types.ObjectId, rawIds: string[]): Promise<Types.ObjectId[]> {
+  const ids = dedupeObjectIds(rawIds, 'tagId');
+  const count = await tagRepository.countOwnedByIds(ids, userId);
+  if (count !== ids.length) {
+    throw new AppError(400, 'INVALID_REFERENCE', 'One or more tags do not exist');
+  }
+  return ids;
+}
 
 async function resolveLinkedTaskId(
   userId: Types.ObjectId,
@@ -56,6 +79,8 @@ export const noteService = {
         ...(query.roadmapNodeId
           ? { roadmapNodeId: assertValidObjectId(query.roadmapNodeId, 'roadmapNodeId') }
           : {}),
+        ...(query.folderId ? { folderId: assertValidObjectId(query.folderId, 'folderId') } : {}),
+        ...(query.tagId ? { tagId: assertValidObjectId(query.tagId, 'tagId') } : {}),
         ...(query.search ? { searchRegex: new RegExp(escapeRegex(query.search), 'i') } : {}),
       },
       {
@@ -89,9 +114,11 @@ export const noteService = {
   async create(userIdRaw: string, input: CreateNoteInput): Promise<Note> {
     const userId = assertValidObjectId(userIdRaw, 'userId');
 
-    const [taskId, roadmapNodeId] = await Promise.all([
+    const [taskId, roadmapNodeId, folderIds, tagIds] = await Promise.all([
       resolveLinkedTaskId(userId, input.taskId),
       resolveLinkedRoadmapNodeId(userId, input.roadmapNodeId),
+      validateFolderIds(userId, input.folderIds ?? []),
+      validateTagIds(userId, input.tagIds ?? []),
     ]);
 
     if (!taskId && !roadmapNodeId) {
@@ -108,6 +135,8 @@ export const noteService = {
       content: input.content,
       taskId,
       roadmapNodeId,
+      folderIds,
+      tagIds,
     });
 
     return toNoteDto(doc);
@@ -136,6 +165,13 @@ export const noteService = {
     if (input.roadmapNodeId !== undefined) {
       nextRoadmapNodeId = await resolveLinkedRoadmapNodeId(userId, input.roadmapNodeId);
       setFields['roadmapNodeId'] = nextRoadmapNodeId;
+    }
+
+    if (input.folderIds !== undefined) {
+      setFields['folderIds'] = await validateFolderIds(userId, input.folderIds);
+    }
+    if (input.tagIds !== undefined) {
+      setFields['tagIds'] = await validateTagIds(userId, input.tagIds);
     }
 
     if (!nextTaskId && !nextRoadmapNodeId) {

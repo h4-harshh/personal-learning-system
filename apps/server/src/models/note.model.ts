@@ -7,6 +7,8 @@ export interface NoteRecord {
   content: string;
   taskId: Types.ObjectId | null;
   roadmapNodeId: Types.ObjectId | null;
+  folderIds: Types.ObjectId[];
+  tagIds: Types.ObjectId[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -42,6 +44,14 @@ const noteSchema = new Schema<NoteRecord>(
       ref: 'RoadmapNode',
       default: null,
     },
+    folderIds: {
+      type: [{ type: Schema.Types.ObjectId, ref: 'Folder' }],
+      default: [],
+    },
+    tagIds: {
+      type: [{ type: Schema.Types.ObjectId, ref: 'Tag' }],
+      default: [],
+    },
   },
   {
     timestamps: true,
@@ -50,6 +60,8 @@ const noteSchema = new Schema<NoteRecord>(
 
 noteSchema.index({ userId: 1, taskId: 1 });
 noteSchema.index({ userId: 1, roadmapNodeId: 1 });
+noteSchema.index({ userId: 1, folderIds: 1 });
+noteSchema.index({ userId: 1, tagIds: 1 });
 
 export function toNoteDto(doc: NoteDocument): Note {
   return {
@@ -59,6 +71,8 @@ export function toNoteDto(doc: NoteDocument): Note {
     content: doc.content,
     taskId: doc.taskId ? doc.taskId.toString() : null,
     roadmapNodeId: doc.roadmapNodeId ? doc.roadmapNodeId.toString() : null,
+    folderIds: doc.folderIds.map((id) => id.toString()),
+    tagIds: doc.tagIds.map((id) => id.toString()),
     createdAt: doc.createdAt.toISOString(),
     updatedAt: doc.updatedAt.toISOString(),
   };

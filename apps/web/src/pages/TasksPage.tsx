@@ -13,6 +13,7 @@ import {
   Select,
   cn,
 } from '../components/ui';
+import { TaskNotesDialog } from '../features/notes/components/TaskNotesDialog';
 import { TaskDetailDialog } from '../features/tasks/components/TaskDetailDialog';
 import { TaskFormDialog } from '../features/tasks/components/TaskFormDialog';
 import { TaskRow } from '../features/tasks/components/TaskRow';
@@ -49,6 +50,7 @@ export function TasksPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
   const [detailTask, setDetailTask] = useState<Task | null>(null);
+  const [notesTask, setNotesTask] = useState<Task | null>(null);
   const [deletingTask, setDeletingTask] = useState<Task | null>(null);
   const [mutationError, setMutationError] = useState<string | null>(null);
 
@@ -350,6 +352,7 @@ export function TasksPage() {
                 onChangeStatus={(t, s) => void handleChangeStatus(t, s)}
                 onChangePriority={(t, p) => void handleChangePriority(t, p)}
                 onOpenDetail={(t) => setDetailTask(t)}
+                onOpenNotes={(t) => setNotesTask(t)}
                 onEdit={(t) => {
                   setEditingTask(t);
                   setFormOpen(true);
@@ -404,6 +407,7 @@ export function TasksPage() {
       <TaskDetailDialog
         task={detailTask}
         onClose={() => setDetailTask(null)}
+        onOpenNotes={(t) => setNotesTask(t)}
         onEdit={(t) => {
           setEditingTask(t);
           setFormOpen(true);
@@ -411,6 +415,13 @@ export function TasksPage() {
         folders={folders}
         tags={tags}
         timeZone={timeZone}
+      />
+
+      <TaskNotesDialog
+        task={notesTask}
+        onClose={() => setNotesTask(null)}
+        folders={folders}
+        tags={tags}
       />
 
       <ConfirmDialog

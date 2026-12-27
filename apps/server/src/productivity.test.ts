@@ -485,6 +485,61 @@ describe('Core Productivity Domain (Milestone 3)', () => {
       expect(rejectFinal.status).toBe(400);
       expect(rejectFinal.body.error.code).toBe('VALIDATION_ERROR');
     });
+
+    it('associates folders and tags with notes and cleans up on folder/tag delete', async () => {
+      const folderRes = await request(app)
+        .post(API_ROUTES.folders)
+        .set('Authorization', `Bearer ${tokenA}`)
+        .send({ name: 'Notes Folder' });
+      const folderId = folderRes.body.data.id as string;
+
+      const tagRes = await request(app)
+        .post(API_ROUTES.tags)
+        .set('Authorization', `Bearer ${tokenA}`)
+        .send({ name: 'notes-tag' });
+      const tagId = tagRes.body.data.id as string;
+
+      const taskRes = await request(app)
+        .post(API_ROUTES.tasks)
+        .set('Authorization', `Bearer ${tokenA}`)
+        .send({ title: 'Note Host Task' });
+      const taskId = taskRes.body.data.id as string;
+
+      const noteRes = await request(app)
+        .post(API_ROUTES.notes)
+        .set('Authorization', `Bearer ${tokenA}`)
+        .send({
+          title: 'Organized Note',
+          content: '# Hello',
+          taskId,
+          folderIds: [folderId],
+          tagIds: [tagId],
+        });
+      expect(noteRes.status).toBe(201);
+      expect(noteRes.body.data.folderIds).toEqual([folderId]);
+      expect(noteRes.body.data.tagIds).toEqual([tagId]);
+      const noteId = noteRes.body.data.id as string;
+
+      const filtered = await request(app)
+        .get(`${API_ROUTES.notes}?folderId=${folderId}&tagId=${tagId}`)
+        .set('Authorization', `Bearer ${tokenA}`);
+      expect(filtered.status).toBe(200);
+      expect(filtered.body.data.items).toHaveLength(1);
+
+      await request(app)
+        .delete(`${API_ROUTES.folders}/${folderId}`)
+        .set('Authorization', `Bearer ${tokenA}`);
+      await request(app)
+        .delete(`${API_ROUTES.tags}/${tagId}`)
+        .set('Authorization', `Bearer ${tokenA}`);
+
+      const afterCleanup = await request(app)
+        .get(`${API_ROUTES.notes}/${noteId}`)
+        .set('Authorization', `Bearer ${tokenA}`);
+      expect(afterCleanup.status).toBe(200);
+      expect(afterCleanup.body.data.folderIds).toEqual([]);
+      expect(afterCleanup.body.data.tagIds).toEqual([]);
+    });
   });
 
   describe('Ownership Isolation & Invalid Identifiers', () => {

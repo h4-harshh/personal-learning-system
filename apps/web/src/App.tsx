@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Calendar, FileText } from 'lucide-react';
+import { Calendar } from 'lucide-react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthGuard } from './components/auth/AuthGuard';
 import { GuestGuard } from './components/auth/GuestGuard';
@@ -9,6 +9,7 @@ import { FolderTasksPage } from './pages/FolderTasksPage';
 import { FoldersPage } from './pages/FoldersPage';
 import { LoginPage } from './pages/LoginPage';
 import { ModulePlaceholderPage } from './pages/ModulePlaceholderPage';
+import { NotesPage } from './pages/NotesPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { RoadmapDetailPage } from './pages/RoadmapDetailPage';
 import { RoadmapsPage } from './pages/RoadmapsPage';
@@ -57,17 +58,8 @@ export function App() {
               <Route path="/tags/:tagId" element={<TagTasksPage />} />
               <Route path="/roadmaps" element={<RoadmapsPage />} />
               <Route path="/roadmaps/:roadmapId" element={<RoadmapDetailPage />} />
-              <Route
-                path="/notes"
-                element={
-                  <ModulePlaceholderPage
-                    title="Notes"
-                    description="Write Markdown notes linked to tasks and roadmap topics."
-                    icon={FileText}
-                    endpointHint="/api/v1/notes"
-                  />
-                }
-              />
+              <Route path="/notes" element={<NotesPage />} />
+              <Route path="/notes/:noteId" element={<NotesPage />} />
               <Route path="/settings" element={<SettingsPage />} />
             </Route>
           </Route>

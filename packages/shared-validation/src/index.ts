@@ -282,6 +282,8 @@ export const createNoteSchema = z
     content: z.string().max(100_000).default(''),
     taskId: objectIdStringSchema.nullable().optional(),
     roadmapNodeId: objectIdStringSchema.nullable().optional(),
+    folderIds: z.array(objectIdStringSchema).max(50).optional(),
+    tagIds: z.array(objectIdStringSchema).max(50).optional(),
   })
   .strict()
   .refine((data) => Boolean(data.taskId || data.roadmapNodeId), {
@@ -294,12 +296,16 @@ export const updateNoteSchema = z
     content: z.string().max(100_000).optional(),
     taskId: objectIdStringSchema.nullable().optional(),
     roadmapNodeId: objectIdStringSchema.nullable().optional(),
+    folderIds: z.array(objectIdStringSchema).max(50).optional(),
+    tagIds: z.array(objectIdStringSchema).max(50).optional(),
   })
   .strict();
 
 export const listNotesQuerySchema = paginationQuerySchema.extend({
   taskId: objectIdStringSchema.optional(),
   roadmapNodeId: objectIdStringSchema.optional(),
+  folderId: objectIdStringSchema.optional(),
+  tagId: objectIdStringSchema.optional(),
   search: z.string().trim().max(200).optional(),
 });
 

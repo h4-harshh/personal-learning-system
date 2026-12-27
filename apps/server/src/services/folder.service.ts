@@ -4,6 +4,7 @@ import type { Types } from 'mongoose';
 import { withOptionalTransaction } from '../config/database.js';
 import { toFolderDto } from '../models/folder.model.js';
 import { folderRepository } from '../repositories/folder.repository.js';
+import { noteRepository } from '../repositories/note.repository.js';
 import { taskRepository } from '../repositories/task.repository.js';
 import { AppError } from '../utils/app-error.js';
 import { assertValidObjectId } from '../utils/object-id.js';
@@ -180,9 +181,10 @@ export const folderService = {
         throw new AppError(404, 'FOLDER_NOT_FOUND', 'Folder not found');
       }
 
-      // Safe policy: promote child folders to deleted folder's parent and unlink from tasks without deleting tasks
+      // Safe policy: promote child folders to deleted folder's parent and unlink from tasks/notes without deleting them
       await folderRepository.reparentChildren(userId, folderId, existing.parentId, session);
       await taskRepository.removeFolderReference(userId, folderId, session);
+      await noteRepository.removeFolderReference(userId, folderId, session);
       await folderRepository.deleteByIdAndUser(folderId, userId, session);
 
       return { deleted: true, id: folderId.toString() };
