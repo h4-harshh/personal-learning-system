@@ -7,6 +7,7 @@ import type {
 } from '@pls/shared-types';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { folderKeys, folderService } from '../../folders/services/folder.service';
+import { roadmapKeys } from '../../roadmaps/services/roadmap.service';
 import { tagKeys, tagService } from '../../tags/services/tag.service';
 import { taskKeys, taskService } from '../services/task.service';
 
@@ -51,6 +52,7 @@ export function useCreateTask() {
     mutationFn: (input: CreateTaskRequest) => taskService.create(input),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: taskKeys.all });
+      void queryClient.invalidateQueries({ queryKey: roadmapKeys.all });
     },
   });
 }
@@ -106,6 +108,7 @@ export function useUpdateTask() {
     onSettled: (_data, _err, { id }) => {
       void queryClient.invalidateQueries({ queryKey: taskKeys.all });
       void queryClient.invalidateQueries({ queryKey: taskKeys.detail(id) });
+      void queryClient.invalidateQueries({ queryKey: roadmapKeys.all });
     },
   });
 }
@@ -117,6 +120,7 @@ export function useDeleteTask() {
     mutationFn: (id: string) => taskService.remove(id),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: taskKeys.all });
+      void queryClient.invalidateQueries({ queryKey: roadmapKeys.all });
     },
   });
 }

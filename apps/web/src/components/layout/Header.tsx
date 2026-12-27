@@ -47,10 +47,19 @@ export function Header() {
               { label: 'Tasks' },
             ],
           }
-        : {
-            title: 'Personal Learning System',
-            breadcrumbs: [{ label: 'Workspace', to: '/dashboard' }],
-          });
+        : location.pathname.startsWith('/roadmaps/')
+          ? {
+              title: 'Roadmap Detail',
+              breadcrumbs: [
+                { label: 'Workspace', to: '/dashboard' },
+                { label: 'Learning Roadmaps', to: '/roadmaps' },
+                { label: 'Detail' },
+              ],
+            }
+          : {
+              title: 'Personal Learning System',
+              breadcrumbs: [{ label: 'Workspace', to: '/dashboard' }],
+            });
 
   const profileMenuItems: DropdownMenuItem[] = user
     ? [

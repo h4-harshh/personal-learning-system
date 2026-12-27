@@ -30,6 +30,7 @@ export interface TaskFormDialogProps {
   task?: Task | null;
   defaultFolderIds?: string[];
   defaultTagIds?: string[];
+  defaultRoadmapNodeIds?: string[];
   folders: Folder[];
   tags: Tag[];
 }
@@ -48,6 +49,7 @@ export function TaskFormDialog({
   task,
   defaultFolderIds = EMPTY_IDS,
   defaultTagIds = EMPTY_IDS,
+  defaultRoadmapNodeIds = EMPTY_IDS,
   folders,
   tags,
 }: TaskFormDialogProps) {
@@ -79,6 +81,7 @@ export function TaskFormDialog({
 
   const defaultFoldersKey = defaultFolderIds.join(',');
   const defaultTagsKey = defaultTagIds.join(',');
+  const defaultRoadmapNodesKey = defaultRoadmapNodeIds.join(',');
 
   useEffect(() => {
     if (!open) return;
@@ -175,6 +178,10 @@ export function TaskFormDialog({
       return;
     }
 
+    const resolvedRoadmapNodeIds = defaultRoadmapNodesKey
+      ? defaultRoadmapNodesKey.split(',')
+      : [];
+
     const createPayload: CreateTaskRequest = {
       title: title.trim(),
       ...(description.trim().length > 0 ? { description: description.trim() } : {}),
@@ -185,6 +192,7 @@ export function TaskFormDialog({
       estimatedDurationMinutes: parsedDuration,
       folderIds: selectedFolderIds,
       tagIds: selectedTagIds,
+      ...(resolvedRoadmapNodeIds.length > 0 ? { roadmapNodeIds: resolvedRoadmapNodeIds } : {}),
       recurrence,
     };
 

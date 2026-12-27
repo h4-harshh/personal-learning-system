@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Calendar, FileText, Map } from 'lucide-react';
+import { Calendar, FileText } from 'lucide-react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthGuard } from './components/auth/AuthGuard';
 import { GuestGuard } from './components/auth/GuestGuard';
@@ -10,6 +10,8 @@ import { FoldersPage } from './pages/FoldersPage';
 import { LoginPage } from './pages/LoginPage';
 import { ModulePlaceholderPage } from './pages/ModulePlaceholderPage';
 import { RegisterPage } from './pages/RegisterPage';
+import { RoadmapDetailPage } from './pages/RoadmapDetailPage';
+import { RoadmapsPage } from './pages/RoadmapsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { TagTasksPage } from './pages/TagTasksPage';
 import { TagsPage } from './pages/TagsPage';
@@ -53,17 +55,8 @@ export function App() {
               <Route path="/folders/:folderId" element={<FolderTasksPage />} />
               <Route path="/tags" element={<TagsPage />} />
               <Route path="/tags/:tagId" element={<TagTasksPage />} />
-              <Route
-                path="/roadmaps"
-                element={
-                  <ModulePlaceholderPage
-                    title="Learning Roadmaps"
-                    description="Track structured roadmaps, topics, and linked tasks."
-                    icon={Map}
-                    endpointHint="/api/v1/roadmaps"
-                  />
-                }
-              />
+              <Route path="/roadmaps" element={<RoadmapsPage />} />
+              <Route path="/roadmaps/:roadmapId" element={<RoadmapDetailPage />} />
               <Route
                 path="/notes"
                 element={

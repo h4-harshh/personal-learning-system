@@ -24,6 +24,8 @@ import {
   cn,
 } from '../components/ui';
 import { useDashboardData } from '../features/dashboard/hooks/useDashboardData';
+import { useRoadmapsNodeTrees } from '../features/roadmaps/hooks/useRoadmaps';
+import { calculateRoadmapProgress } from '../features/roadmaps/utils/roadmap-helpers';
 import { PriorityBadge } from '../features/tasks/components/TaskBadge';
 import { useUpdateTask } from '../features/tasks/hooks/useTasks';
 import { formatTaskDueDate } from '../features/tasks/utils/date-boundaries';
@@ -45,6 +47,8 @@ export function DashboardPage() {
   } = useDashboardData(timeZone);
 
   const updateTask = useUpdateTask();
+  const roadmaps = roadmapsQuery.data ?? [];
+  const roadmapTrees = useRoadmapsNodeTrees(roadmaps.slice(0, 4).map((r) => r.id));
 
   function handleQuickToggle(task: Task) {
     const nextStatus = task.status === 'completed' ? 'todo' : 'completed';
@@ -278,19 +282,42 @@ export function DashboardPage() {
               />
             ) : (
               <ul className="space-y-2">
-                {roadmapsQuery.data?.slice(0, 4).map((roadmap) => (
-                  <li
-                    key={roadmap.id}
-                    className="flex items-center justify-between rounded-lg border border-zinc-200/70 px-3 py-2 text-xs dark:border-zinc-800/70"
-                  >
-                    <span className="truncate font-medium text-zinc-900 dark:text-zinc-100">
-                      {roadmap.title}
-                    </span>
-                    <Badge variant={roadmap.status === 'completed' ? 'success' : 'secondary'}>
-                      {roadmap.status}
-                    </Badge>
-                  </li>
-                ))}
+                {roadmaps.slice(0, 4).map((roadmap, idx) => {
+                  const tree = roadmapTrees[idx]?.data;
+                  const stats = tree ? calculateRoadmapProgress(tree) : null;
+                  return (
+                    <li key={roadmap.id}>
+                      <Link
+                        to={`/roadmaps/${roadmap.id}`}
+                        className="block space-y-1.5 rounded-lg border border-zinc-200/70 px-3 py-2 text-xs transition-colors hover:border-zinc-300 dark:border-zinc-800/70 dark:hover:border-zinc-700"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate font-medium text-zinc-900 dark:text-zinc-100">
+                            {roadmap.title}
+                          </span>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            {stats ? (
+                              <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                                {stats.completed}/{stats.total} ({stats.percentage}%)
+                              </span>
+                            ) : null}
+                            <Badge variant={roadmap.status === 'completed' ? 'success' : 'secondary'}>
+                              {roadmap.status}
+                            </Badge>
+                          </div>
+                        </div>
+                        {stats ? (
+                          <div className="h-1 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
+                            <div
+                              className="h-full rounded-full bg-indigo-600 dark:bg-indigo-500"
+                              style={{ width: `${stats.percentage}%` }}
+                            />
+                          </div>
+                        ) : null}
+                      </Link>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </CardContent>
