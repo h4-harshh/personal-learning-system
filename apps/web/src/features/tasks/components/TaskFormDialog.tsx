@@ -31,6 +31,7 @@ export interface TaskFormDialogProps {
   defaultFolderIds?: string[];
   defaultTagIds?: string[];
   defaultRoadmapNodeIds?: string[];
+  defaultDueDate?: string | null;
   folders: Folder[];
   tags: Tag[];
 }
@@ -50,6 +51,7 @@ export function TaskFormDialog({
   defaultFolderIds = EMPTY_IDS,
   defaultTagIds = EMPTY_IDS,
   defaultRoadmapNodeIds = EMPTY_IDS,
+  defaultDueDate = null,
   folders,
   tags,
 }: TaskFormDialogProps) {
@@ -108,14 +110,14 @@ export function TaskFormDialog({
       setStatus('todo');
       setPriority('medium');
       setStartDate('');
-      setDueDate('');
+      setDueDate(defaultDueDate ? toDateTimeLocalInputValue(defaultDueDate) : '');
       setEstimatedMinutes('');
       setSelectedFolderIds(defaultFoldersKey ? defaultFoldersKey.split(',') : []);
       setSelectedTagIds(defaultTagsKey ? defaultTagsKey.split(',') : []);
       setRecurrenceFreq('none');
       setRecurrenceInterval('1');
     }
-  }, [open, task, defaultFoldersKey, defaultTagsKey]);
+  }, [open, task, defaultFoldersKey, defaultTagsKey, defaultDueDate]);
 
   function toggleSelection(id: string, list: string[], setter: (next: string[]) => void) {
     if (list.includes(id)) {

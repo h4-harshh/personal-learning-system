@@ -1,14 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Calendar } from 'lucide-react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthGuard } from './components/auth/AuthGuard';
 import { GuestGuard } from './components/auth/GuestGuard';
 import { AppShell } from './components/layout/AppShell';
+import { CalendarPage } from './pages/CalendarPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { FolderTasksPage } from './pages/FolderTasksPage';
 import { FoldersPage } from './pages/FoldersPage';
 import { LoginPage } from './pages/LoginPage';
-import { ModulePlaceholderPage } from './pages/ModulePlaceholderPage';
 import { NotesPage } from './pages/NotesPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { RoadmapDetailPage } from './pages/RoadmapDetailPage';
@@ -41,17 +40,7 @@ export function App() {
             <Route element={<AppShell />}>
               <Route path="/dashboard" element={<DashboardPage />} />
               <Route path="/tasks" element={<TasksPage />} />
-              <Route
-                path="/calendar"
-                element={
-                  <ModulePlaceholderPage
-                    title="Calendar"
-                    description="Schedule tasks, deadlines, and revision sessions."
-                    icon={Calendar}
-                    endpointHint="/api/v1/tasks?dueAfter=...&dueBefore=..."
-                  />
-                }
-              />
+              <Route path="/calendar" element={<CalendarPage />} />
               <Route path="/folders" element={<FoldersPage />} />
               <Route path="/folders/:folderId" element={<FolderTasksPage />} />
               <Route path="/tags" element={<TagsPage />} />

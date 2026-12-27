@@ -73,7 +73,7 @@ export function useUpdateTask() {
       queryClient.setQueriesData<PaginatedResponse<Task>>(
         { queryKey: taskKeys.lists() },
         (old) => {
-          if (!old) return old;
+          if (!old || !Array.isArray(old.items)) return old;
           return {
             ...old,
             items: old.items.map((task) => {
