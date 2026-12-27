@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   Map,
   Settings,
+  Tag,
   type LucideIcon,
 } from 'lucide-react';
 import type { BreadcrumbItem } from '../ui';
@@ -21,6 +22,7 @@ export const PRIMARY_NAV_ITEMS: NavItem[] = [
   { label: 'My Tasks', to: '/tasks', icon: CheckSquare },
   { label: 'Calendar', to: '/calendar', icon: Calendar },
   { label: 'Folders', to: '/folders', icon: FolderKanban },
+  { label: 'Tags', to: '/tags', icon: Tag },
   { label: 'Learning Roadmaps', to: '/roadmaps', icon: Map },
   { label: 'Notes', to: '/notes', icon: FileText },
 ];
@@ -50,6 +52,10 @@ export const ROUTE_META: Record<string, RouteMeta> = {
   '/folders': {
     title: 'Folders',
     breadcrumbs: [{ label: 'Workspace', to: '/dashboard' }, { label: 'Folders' }],
+  },
+  '/tags': {
+    title: 'Tags',
+    breadcrumbs: [{ label: 'Workspace', to: '/dashboard' }, { label: 'Tags' }],
   },
   '/roadmaps': {
     title: 'Learning Roadmaps',

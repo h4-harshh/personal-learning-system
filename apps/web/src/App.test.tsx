@@ -1,11 +1,13 @@
 import type { User } from '@pls/shared-types';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { AuthGuard } from './components/auth/AuthGuard';
 import { AppShell } from './components/layout/AppShell';
 import { ConfirmDialog, Tabs } from './components/ui';
+import { apiClient } from './lib/api';
 import { DashboardPage } from './pages/DashboardPage';
 import { LoginPage } from './pages/LoginPage';
 import { useAuthStore } from './store/auth';
@@ -30,9 +32,20 @@ const mockUser: User = {
 
 describe('Web Application Foundation', () => {
   beforeEach(() => {
+    vi.restoreAllMocks();
     window.localStorage.clear();
     useAuthStore.setState({ user: null, accessToken: null, status: 'idle' });
     useThemeStore.getState().setTheme('light');
+
+    vi.spyOn(apiClient, 'listTasks').mockResolvedValue({
+      success: true,
+      data: { items: [], meta: { page: 1, limit: 10, total: 0, totalPages: 1 } },
+    });
+    vi.spyOn(apiClient, 'listRoadmaps').mockResolvedValue({ success: true, data: [] });
+    vi.spyOn(apiClient, 'listNotes').mockResolvedValue({
+      success: true,
+      data: { items: [], meta: { page: 1, limit: 5, total: 0, totalPages: 1 } },
+    });
   });
 
   it('redirects unauthenticated users to /login', async () => {
@@ -43,31 +56,36 @@ describe('Web Application Foundation', () => {
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
   });
 
-  it('renders AppShell, navigation links, and Dashboard placeholders when authenticated', () => {
+  it('renders AppShell, navigation links, and Dashboard sections when authenticated', async () => {
     useAuthStore.getState().setSession(mockUser, 'access-token-in-memory');
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
     render(
-      <MemoryRouter initialEntries={['/dashboard']}>
-        <Routes>
-          <Route path="/login" element={<LoginPage />} />
-          <Route element={<AuthGuard />}>
-            <Route element={<AppShell />}>
-              <Route path="/dashboard" element={<DashboardPage />} />
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/dashboard']}>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route element={<AuthGuard />}>
+              <Route element={<AppShell />}>
+                <Route path="/dashboard" element={<DashboardPage />} />
+              </Route>
             </Route>
-          </Route>
-        </Routes>
-      </MemoryRouter>,
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
     );
 
-    expect(screen.getByRole('link', { name: 'Dashboard' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'My Tasks' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Calendar' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Folders' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Learning Roadmaps' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Notes' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Settings' })).toBeInTheDocument();
+    const nav = within(screen.getByRole('navigation', { name: 'Main navigation' }));
+    expect(nav.getByRole('link', { name: 'Dashboard' })).toBeInTheDocument();
+    expect(nav.getByRole('link', { name: 'My Tasks' })).toBeInTheDocument();
+    expect(nav.getByRole('link', { name: 'Calendar' })).toBeInTheDocument();
+    expect(nav.getByRole('link', { name: 'Folders' })).toBeInTheDocument();
+    expect(nav.getByRole('link', { name: 'Tags' })).toBeInTheDocument();
+    expect(nav.getByRole('link', { name: 'Learning Roadmaps' })).toBeInTheDocument();
+    expect(nav.getByRole('link', { name: 'Notes' })).toBeInTheDocument();
+    expect(nav.getByRole('link', { name: 'Settings' })).toBeInTheDocument();
 
-    expect(screen.getByText("Today's Tasks")).toBeInTheDocument();
+    expect(await screen.findByText("Today's Tasks", { selector: 'h3' })).toBeInTheDocument();
     expect(screen.getByText('Upcoming Deadlines')).toBeInTheDocument();
     expect(screen.getByText('Learning Progress')).toBeInTheDocument();
     expect(screen.getByText('Recent Notes')).toBeInTheDocument();
@@ -75,15 +93,18 @@ describe('Web Application Foundation', () => {
 
   it('toggles light/dark theme and persists preference', () => {
     useAuthStore.getState().setSession(mockUser, 'access-token-in-memory');
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
     render(
-      <MemoryRouter initialEntries={['/dashboard']}>
-        <Routes>
-          <Route element={<AppShell />}>
-            <Route path="/dashboard" element={<DashboardPage />} />
-          </Route>
-        </Routes>
-      </MemoryRouter>,
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/dashboard']}>
+          <Routes>
+            <Route element={<AppShell />}>
+              <Route path="/dashboard" element={<DashboardPage />} />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
     );
 
     const toggle = screen.getByRole('button', { name: 'Toggle theme' });

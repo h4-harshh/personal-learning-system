@@ -1,14 +1,19 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Calendar, CheckSquare, FileText, FolderKanban, Map } from 'lucide-react';
+import { Calendar, FileText, Map } from 'lucide-react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthGuard } from './components/auth/AuthGuard';
 import { GuestGuard } from './components/auth/GuestGuard';
 import { AppShell } from './components/layout/AppShell';
 import { DashboardPage } from './pages/DashboardPage';
+import { FolderTasksPage } from './pages/FolderTasksPage';
+import { FoldersPage } from './pages/FoldersPage';
 import { LoginPage } from './pages/LoginPage';
 import { ModulePlaceholderPage } from './pages/ModulePlaceholderPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { TagTasksPage } from './pages/TagTasksPage';
+import { TagsPage } from './pages/TagsPage';
+import { TasksPage } from './pages/TasksPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -32,17 +37,7 @@ export function App() {
           <Route element={<AuthGuard />}>
             <Route element={<AppShell />}>
               <Route path="/dashboard" element={<DashboardPage />} />
-              <Route
-                path="/tasks"
-                element={
-                  <ModulePlaceholderPage
-                    title="My Tasks"
-                    description="Manage daily tasks, priorities, due dates, and recurrences."
-                    icon={CheckSquare}
-                    endpointHint="/api/v1/tasks"
-                  />
-                }
-              />
+              <Route path="/tasks" element={<TasksPage />} />
               <Route
                 path="/calendar"
                 element={
@@ -54,17 +49,10 @@ export function App() {
                   />
                 }
               />
-              <Route
-                path="/folders"
-                element={
-                  <ModulePlaceholderPage
-                    title="Folders"
-                    description="Organize tasks across nested folders and tags."
-                    icon={FolderKanban}
-                    endpointHint="/api/v1/folders"
-                  />
-                }
-              />
+              <Route path="/folders" element={<FoldersPage />} />
+              <Route path="/folders/:folderId" element={<FolderTasksPage />} />
+              <Route path="/tags" element={<TagsPage />} />
+              <Route path="/tags/:tagId" element={<TagTasksPage />} />
               <Route
                 path="/roadmaps"
                 element={

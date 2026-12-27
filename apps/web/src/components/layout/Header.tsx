@@ -27,10 +27,30 @@ export function Header() {
   const user = useAuthStore((s) => s.user);
   const [searchQuery, setSearchQuery] = useState('');
 
-  const meta = ROUTE_META[location.pathname] ?? {
-    title: 'Personal Learning System',
-    breadcrumbs: [{ label: 'Workspace', to: '/dashboard' }],
-  };
+  const meta =
+    ROUTE_META[location.pathname] ??
+    (location.pathname.startsWith('/folders/')
+      ? {
+          title: 'Folder Tasks',
+          breadcrumbs: [
+            { label: 'Workspace', to: '/dashboard' },
+            { label: 'Folders', to: '/folders' },
+            { label: 'Tasks' },
+          ],
+        }
+      : location.pathname.startsWith('/tags/')
+        ? {
+            title: 'Tag Tasks',
+            breadcrumbs: [
+              { label: 'Workspace', to: '/dashboard' },
+              { label: 'Tags', to: '/tags' },
+              { label: 'Tasks' },
+            ],
+          }
+        : {
+            title: 'Personal Learning System',
+            breadcrumbs: [{ label: 'Workspace', to: '/dashboard' }],
+          });
 
   const profileMenuItems: DropdownMenuItem[] = user
     ? [
