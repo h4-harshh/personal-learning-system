@@ -21,10 +21,13 @@ import { userRouter } from './routes/user.routes.js';
 export function createApp(): Express {
   const app = express();
 
+  app.set('trust proxy', 1);
   app.use(helmet());
   app.use(
     cors({
-      origin: env.WEB_ORIGIN.split(',').map((origin) => origin.trim()),
+      origin: env.WEB_ORIGIN.split(',')
+        .map((origin) => origin.trim())
+        .filter(Boolean),
       credentials: true,
     }),
   );

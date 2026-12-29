@@ -97,5 +97,6 @@ personal-learning-system/
 - [Architecture](docs/architecture.md)
 - [Database Schema](docs/database-schema.md)
 - [API Design](docs/api-design.md)
+- [Deployment Guide (Render, Vercel & MongoDB Atlas)](docs/deployment.md)
 - [Development Roadmap](docs/development-roadmap.md)
 - [Agent Guidelines](AGENTS.md)

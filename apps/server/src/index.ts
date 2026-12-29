@@ -10,8 +10,8 @@ async function bootstrap(): Promise<void> {
   }
 
   const app = createApp();
-  const server = app.listen(env.PORT, () => {
-    console.log(`Server listening on http://localhost:${env.PORT}`);
+  const server = app.listen(env.PORT, '0.0.0.0', () => {
+    console.log(`Server listening on http://0.0.0.0:${env.PORT}`);
     console.log(`Health endpoint: http://localhost:${env.PORT}${API_ROUTES.health}`);
   });
 

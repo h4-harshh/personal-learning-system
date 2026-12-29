@@ -54,6 +54,7 @@ export async function connectDatabase(uri?: string): Promise<boolean> {
   try {
     await mongoose.connect(uri, {
       serverSelectionTimeoutMS: 5000,
+      maxPoolSize: 10,
     });
     console.log(`Connected to MongoDB (${redactMongoUri(uri)})`);
     return true;

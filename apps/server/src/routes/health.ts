@@ -7,6 +7,9 @@ import { env } from '../config/env.js';
 export const healthRouter: ExpressRouter = Router();
 
 healthRouter.get('/', (_req, res) => {
+  const dbStatus = getDatabaseStatus();
+  const isHealthy = env.NODE_ENV !== 'production' || dbStatus === 'connected';
+
   const payload: HealthCheckResponse = {
     success: true,
     data: {
@@ -16,10 +19,10 @@ healthRouter.get('/', (_req, res) => {
       timestamp: formatIsoDate(),
       uptimeSeconds: Math.floor(process.uptime()),
       database: {
-        status: getDatabaseStatus(),
+        status: dbStatus,
       },
     },
   };
 
-  res.status(200).json(payload);
+  res.status(isHealthy ? 200 : 503).json(payload);
 });
