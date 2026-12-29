@@ -50,6 +50,18 @@ personal-learning-system/
    - `WEB_ORIGIN` (e.g. `http://localhost:5173`)
    - `APP_VERSION` (e.g. `0.1.0`)
 
+   Copy `apps/web/.env.example` to `apps/web/.env` if you need to override the backend URL:
+   - `VITE_API_BASE_URL` (default `http://localhost:4000`)
+
+## Web Application Features
+
+- **Authentication & Preferences**: JWT access tokens in memory, HttpOnly refresh cookie rotation, user profile, theme (`system` / `light` / `dark`), timezone, and configurable spaced-repetition intervals.
+- **Tasks, Folders & Tags**: Full task CRUD, priorities, statuses, due dates, recurrence metadata, nested folders, and multi-tag/multi-folder organization.
+- **Learning Roadmaps**: Hierarchical sections/topics/subtopics, progress tracking, reordering/moving, and task linking.
+- **Notes & Markdown Editor**: Live GFM Markdown preview with syntax highlighting, fullscreen mode, debounced autosave, and task/roadmap linking.
+- **Calendar & Revisions**: Month/Week/Day calendar with drag-and-drop task rescheduling, independent task/revision filtering, automatic spaced-repetition scheduling (`[1, 3, 7, 28, 90]` default days), snooze/reschedule, and revision history.
+- **CSV / Excel Import & Export**: Template download, preview & duplicate detection, transactional/rollback import, and sanitized CSV/XLSX export.
+
 3. **Build shared packages & run development servers**
 
    ```bash

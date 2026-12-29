@@ -10,6 +10,8 @@ const AUTOSAVE_DELAY_MS = 800;
 
 export function useNoteAutosave(note: Note | null) {
   const updateNote = useUpdateNote();
+  const mutateAsyncRef = useRef(updateNote.mutateAsync);
+  mutateAsyncRef.current = updateNote.mutateAsync;
 
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
@@ -17,15 +19,20 @@ export function useNoteAutosave(note: Note | null) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const lastSavedRef = useRef<{ id: string; title: string; content: string } | null>(null);
+  const latestDraftRef = useRef<{ id: string; title: string; content: string } | null>(null);
+  const saveSeqRef = useRef(0);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    if (timerRef.current) {
-      clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
+    latestDraftRef.current = note ? { id: note.id, title, content } : null;
+  }, [note, title, content]);
 
+  useEffect(() => {
     if (!note) {
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
       lastSavedRef.current = null;
       setTitle('');
       setContent('');
@@ -35,6 +42,10 @@ export function useNoteAutosave(note: Note | null) {
     }
 
     if (lastSavedRef.current?.id !== note.id) {
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
       lastSavedRef.current = {
         id: note.id,
         title: note.title,
@@ -68,11 +79,12 @@ export function useNoteAutosave(note: Note | null) {
         return;
       }
 
+      const seq = ++saveSeqRef.current;
       setStatus('saving');
       setErrorMessage(null);
 
       try {
-        const updated = await updateNote.mutateAsync({
+        const updated = await mutateAsyncRef.current({
           id: noteId,
           input: parsed.data,
         });
@@ -81,13 +93,24 @@ export function useNoteAutosave(note: Note | null) {
           title: updated.title,
           content: updated.content,
         };
-        setStatus('saved');
+        const latest = latestDraftRef.current;
+        if (
+          seq === saveSeqRef.current &&
+          (!latest ||
+            (latest.id === updated.id &&
+              latest.title === updated.title &&
+              latest.content === updated.content))
+        ) {
+          setStatus('saved');
+        }
       } catch (err) {
-        setStatus('error');
-        setErrorMessage(getErrorMessage(err, 'Failed to save note'));
+        if (seq === saveSeqRef.current) {
+          setStatus('error');
+          setErrorMessage(getErrorMessage(err, 'Failed to save note'));
+        }
       }
     },
-    [updateNote],
+    [],
   );
 
   useEffect(() => {

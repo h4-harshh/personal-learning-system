@@ -99,8 +99,12 @@ export const taskRepository = {
     return { items, total };
   },
 
-  findByIdAndUser(id: Types.ObjectId, userId: Types.ObjectId): Promise<TaskDocument | null> {
-    return TaskModel.findOne({ _id: id, userId }).exec();
+  findByIdAndUser(
+    id: Types.ObjectId,
+    userId: Types.ObjectId,
+    session?: ClientSession,
+  ): Promise<TaskDocument | null> {
+    return TaskModel.findOne({ _id: id, userId }, null, session ? { session } : undefined).exec();
   },
 
   findByRoadmapNodeIdAndUser(
@@ -121,6 +125,7 @@ export const taskRepository = {
     userId: Types.ObjectId,
     setFields: Record<string, unknown>,
     unsetFields: Record<string, 1>,
+    session?: ClientSession,
   ): Promise<TaskDocument | null> {
     const update: Record<string, unknown> = {};
     if (Object.keys(setFields).length > 0) {
@@ -132,6 +137,7 @@ export const taskRepository = {
     return TaskModel.findOneAndUpdate({ _id: id, userId }, update, {
       new: true,
       runValidators: true,
+      ...(session ? { session } : {}),
     }).exec();
   },
 

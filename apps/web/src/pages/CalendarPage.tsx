@@ -1,10 +1,11 @@
-import type { Task, TaskPriority, TaskStatus } from '@pls/shared-types';
+import type { Revision, Task, TaskPriority, TaskStatus } from '@pls/shared-types';
 import { CheckCircle2, X } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { PageContainer } from '../components/layout/PageContainer';
 import { ErrorState, LoadingState } from '../components/ui';
 import {
   CalendarHeader,
+  type CalendarItemTypeFilter,
   type CalendarViewMode,
 } from '../features/calendar/components/CalendarHeader';
 import { DayView } from '../features/calendar/components/DayView';
@@ -26,6 +27,8 @@ import {
   shiftMonth,
 } from '../features/calendar/utils/calendar-dates';
 import { TaskNotesDialog } from '../features/notes/components/TaskNotesDialog';
+import { RevisionDetailDialog } from '../features/revisions/components/RevisionDetailDialog';
+import { useRevisionsList } from '../features/revisions/hooks/useRevisions';
 import { TaskDetailDialog } from '../features/tasks/components/TaskDetailDialog';
 import { TaskFormDialog } from '../features/tasks/components/TaskFormDialog';
 import { useTaskTaxonomy, useUpdateTask } from '../features/tasks/hooks/useTasks';
@@ -43,12 +46,16 @@ export function CalendarPage() {
   const [anchorDateKey, setAnchorDateKey] = useState<string>(todayKey);
   const [statusFilter, setStatusFilter] = useState<TaskStatus | ''>('');
   const [priorityFilter, setPriorityFilter] = useState<TaskPriority | ''>('');
+  const [folderFilter, setFolderFilter] = useState('');
+  const [tagFilter, setTagFilter] = useState('');
+  const [itemTypeFilter, setItemTypeFilter] = useState<CalendarItemTypeFilter>('all');
 
   const [createOpen, setCreateOpen] = useState(false);
   const [defaultDueDate, setDefaultDueDate] = useState<string | null>(null);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
   const [detailTask, setDetailTask] = useState<Task | null>(null);
   const [notesTask, setNotesTask] = useState<Task | null>(null);
+  const [selectedRevision, setSelectedRevision] = useState<Revision | null>(null);
 
   const draggedTaskRef = useRef<Task | null>(null);
   const [reschedulingTaskId, setReschedulingTaskId] = useState<string | null>(null);
@@ -93,8 +100,39 @@ export function CalendarPage() {
     dueBefore,
     status: statusFilter,
     priority: priorityFilter,
+    folderId: folderFilter,
+    tagId: tagFilter,
     timeZone,
   });
+  const revisionsQuery = useRevisionsList({
+    page: 1,
+    limit: 100,
+    status: 'pending',
+    dueAfter,
+    dueBefore,
+  });
+  const revisionsByDate = useMemo(() => {
+    const map = new Map<string, Revision[]>();
+    for (const rev of revisionsQuery.data?.items ?? []) {
+      try {
+        const key = getCalendarDateKey(rev.scheduledDate, timeZone);
+        const list = map.get(key);
+        if (list) list.push(rev);
+        else map.set(key, [rev]);
+      } catch {
+        // Ignore malformed dates
+      }
+    }
+    return map;
+  }, [revisionsQuery.data?.items, timeZone]);
+  const visibleTasksByDate = useMemo(
+    () => (itemTypeFilter === 'revisions' ? new Map<string, Task[]>() : calendarQuery.tasksByDate),
+    [itemTypeFilter, calendarQuery.tasksByDate],
+  );
+  const visibleRevisionsByDate = useMemo(
+    () => (itemTypeFilter === 'tasks' ? new Map<string, Revision[]>() : revisionsByDate),
+    [itemTypeFilter, revisionsByDate],
+  );
   const { folders, tags } = useTaskTaxonomy();
   const updateTaskMutation = useUpdateTask();
 
@@ -222,6 +260,21 @@ export function CalendarPage() {
           onStatusFilterChange={setStatusFilter}
           priorityFilter={priorityFilter}
           onPriorityFilterChange={setPriorityFilter}
+          folderFilter={folderFilter}
+          onFolderFilterChange={setFolderFilter}
+          tagFilter={tagFilter}
+          onTagFilterChange={setTagFilter}
+          itemTypeFilter={itemTypeFilter}
+          onItemTypeFilterChange={setItemTypeFilter}
+          folders={folders}
+          tags={tags}
+          onClearFilters={() => {
+            setStatusFilter('');
+            setPriorityFilter('');
+            setFolderFilter('');
+            setTagFilter('');
+            setItemTypeFilter('all');
+          }}
           onAddTask={() => handleOpenCreateForDate(anchorDateKey)}
         />
 
@@ -267,12 +320,14 @@ export function CalendarPage() {
             selectedDateKey={anchorDateKey}
             timeZone={timeZone}
             nowIso={nowIso}
-            tasksByDate={calendarQuery.tasksByDate}
+            tasksByDate={visibleTasksByDate}
+            revisionsByDate={visibleRevisionsByDate}
             reschedulingTaskId={reschedulingTaskId}
             onSelectDate={setAnchorDateKey}
             onOpenDayView={handleOpenDayView}
             onCreateForDate={handleOpenCreateForDate}
             onSelectTask={setDetailTask}
+            onSelectRevision={setSelectedRevision}
             onDragStartTask={handleDragStartTask}
             onDragEndTask={handleDragEndTask}
             onDropOnDate={(dateKey, e) => void handleDropOnDate(dateKey, e)}
@@ -283,11 +338,13 @@ export function CalendarPage() {
             todayKey={todayKey}
             timeZone={timeZone}
             nowIso={nowIso}
-            tasksByDate={calendarQuery.tasksByDate}
+            tasksByDate={visibleTasksByDate}
+            revisionsByDate={visibleRevisionsByDate}
             reschedulingTaskId={reschedulingTaskId}
             onOpenDayView={handleOpenDayView}
             onCreateForDate={handleOpenCreateForDate}
             onSelectTask={setDetailTask}
+            onSelectRevision={setSelectedRevision}
             onDragStartTask={handleDragStartTask}
             onDragEndTask={handleDragEndTask}
             onDropOnDate={(dateKey, e) => void handleDropOnDate(dateKey, e)}
@@ -298,11 +355,13 @@ export function CalendarPage() {
             todayKey={todayKey}
             timeZone={timeZone}
             nowIso={nowIso}
-            tasks={calendarQuery.tasksByDate.get(anchorDateKey) ?? []}
+            tasks={visibleTasksByDate.get(anchorDateKey) ?? []}
+            revisions={visibleRevisionsByDate.get(anchorDateKey) ?? []}
             folders={folders}
             tags={tags}
             onCreateForDate={handleOpenCreateForDate}
             onSelectTask={setDetailTask}
+            onSelectRevision={setSelectedRevision}
             onToggleComplete={handleToggleComplete}
           />
         )}
@@ -344,6 +403,12 @@ export function CalendarPage() {
         onClose={() => setNotesTask(null)}
         folders={folders}
         tags={tags}
+      />
+
+      <RevisionDetailDialog
+        revision={selectedRevision}
+        onClose={() => setSelectedRevision(null)}
+        timeZone={timeZone}
       />
     </PageContainer>
   );

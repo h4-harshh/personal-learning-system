@@ -1,3 +1,4 @@
+import { DEFAULT_REVISION_SCHEDULE_INTERVALS } from '@pls/config';
 import type { Task } from '@pls/shared-types';
 import {
   AlertTriangle,
@@ -8,6 +9,7 @@ import {
   FileText,
   ListTodo,
   Map as MapIcon,
+  RotateCcw,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { PageContainer } from '../components/layout/PageContainer';
@@ -24,6 +26,10 @@ import {
   cn,
 } from '../components/ui';
 import { useDashboardData } from '../features/dashboard/hooks/useDashboardData';
+import {
+  useCompleteRevision,
+  useRevisionsList,
+} from '../features/revisions/hooks/useRevisions';
 import { useRoadmapsNodeTrees } from '../features/roadmaps/hooks/useRoadmaps';
 import { calculateRoadmapProgress } from '../features/roadmaps/utils/roadmap-helpers';
 import { PriorityBadge } from '../features/tasks/components/TaskBadge';
@@ -49,6 +55,35 @@ export function DashboardPage() {
   const updateTask = useUpdateTask();
   const roadmaps = roadmapsQuery.data ?? [];
   const roadmapTrees = useRoadmapsNodeTrees(roadmaps.slice(0, 4).map((r) => r.id));
+
+  const endOfYesterdayIso = new Date(
+    new Date(boundaries.startOfTodayIso).getTime() - 1,
+  ).toISOString();
+  const revisionsTodayQuery = useRevisionsList({
+    page: 1,
+    limit: 5,
+    status: 'pending',
+    dueAfter: boundaries.startOfTodayIso,
+    dueBefore: boundaries.endOfTodayIso,
+  });
+  const revisionsOverdueQuery = useRevisionsList({
+    page: 1,
+    limit: 5,
+    status: 'pending',
+    dueBefore: endOfYesterdayIso,
+  });
+  const revisionsUpcomingQuery = useRevisionsList({
+    page: 1,
+    limit: 1,
+    status: 'pending',
+    dueAfter: boundaries.startOfTomorrowIso,
+  });
+  const revisionsCompletedQuery = useRevisionsList({
+    page: 1,
+    limit: 1,
+    status: 'completed',
+  });
+  const completeRevision = useCompleteRevision();
 
   function handleQuickToggle(task: Task) {
     const nextStatus = task.status === 'completed' ? 'todo' : 'completed';
@@ -208,9 +243,17 @@ export function DashboardPage() {
 
         {/* Upcoming Deadlines */}
         <Card>
-          <CardHeader>
-            <CardTitle>Upcoming Deadlines</CardTitle>
-            <CardDescription>Next incomplete tasks ordered by due date</CardDescription>
+          <CardHeader className="flex flex-row items-center justify-between">
+            <div>
+              <CardTitle>Upcoming Deadlines</CardTitle>
+              <CardDescription>Next incomplete tasks ordered by due date</CardDescription>
+            </div>
+            <Link
+              to="/calendar"
+              className="text-xs font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400"
+            >
+              View calendar
+            </Link>
           </CardHeader>
           <CardContent>
             {upcomingDeadlinesQuery.isLoading ? (
@@ -337,7 +380,7 @@ export function DashboardPage() {
               to="/notes"
               className="text-xs font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400"
             >
-              Notes
+              View all notes
             </Link>
           </CardHeader>
           <CardContent>
@@ -376,6 +419,116 @@ export function DashboardPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Revision Reminders */}
+      <Card className="mt-6">
+        <CardHeader className="flex flex-row items-center justify-between">
+          <div>
+            <CardTitle className="flex items-center gap-2">
+              <RotateCcw className="h-4 w-4 text-violet-600 dark:text-violet-400" aria-hidden="true" />
+              <span>Revision Reminders</span>
+            </CardTitle>
+            <CardDescription>
+              Spaced-repetition reviews due today, overdue, and upcoming
+            </CardDescription>
+          </div>
+          <Link
+            to="/revisions"
+            className="text-xs font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400"
+          >
+            View all revisions
+          </Link>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="rounded-lg border border-zinc-200/70 p-2.5 dark:border-zinc-800/70">
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Due Today</p>
+              <p className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+                {revisionsTodayQuery.data?.meta.total ?? 0}
+              </p>
+            </div>
+            <div className="rounded-lg border border-zinc-200/70 p-2.5 dark:border-zinc-800/70">
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Overdue</p>
+              <p className="text-lg font-semibold text-rose-600 dark:text-rose-400">
+                {revisionsOverdueQuery.data?.meta.total ?? 0}
+              </p>
+            </div>
+            <div className="rounded-lg border border-zinc-200/70 p-2.5 dark:border-zinc-800/70">
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Upcoming</p>
+              <p className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+                {revisionsUpcomingQuery.data?.meta.total ?? 0}
+              </p>
+            </div>
+            <div className="rounded-lg border border-zinc-200/70 p-2.5 dark:border-zinc-800/70">
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Completed</p>
+              <p className="text-lg font-semibold text-emerald-600 dark:text-emerald-400">
+                {revisionsCompletedQuery.data?.meta.total ?? 0}
+              </p>
+            </div>
+          </div>
+
+          {revisionsTodayQuery.isLoading || revisionsOverdueQuery.isLoading ? (
+            <LoadingState label="Loading revisions..." className="py-4" />
+          ) : revisionsTodayQuery.isError || revisionsOverdueQuery.isError ? (
+            <ErrorState
+              message={getErrorMessage(
+                revisionsTodayQuery.error ?? revisionsOverdueQuery.error,
+                'Failed to load revisions',
+              )}
+              onRetry={() => {
+                void revisionsTodayQuery.refetch();
+                void revisionsOverdueQuery.refetch();
+              }}
+            />
+          ) : (revisionsOverdueQuery.data?.items.length ?? 0) === 0 &&
+            (revisionsTodayQuery.data?.items.length ?? 0) === 0 ? (
+            <EmptyState
+              title="No revisions due today"
+              description="Schedule spaced-repetition reviews from any task, roadmap topic, or the Revisions page."
+              className="py-4"
+            />
+          ) : (
+            <ul className="space-y-2">
+              {[
+                ...(revisionsOverdueQuery.data?.items ?? []).map((r) => ({ ...r, overdue: true })),
+                ...(revisionsTodayQuery.data?.items ?? []).map((r) => ({ ...r, overdue: false })),
+              ]
+                .slice(0, 5)
+                .map((rev) => (
+                  <li
+                    key={rev.id}
+                    className="flex items-center justify-between gap-3 rounded-lg border border-zinc-200/70 px-3 py-2 text-xs dark:border-zinc-800/70"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="truncate font-medium text-zinc-900 dark:text-zinc-100">
+                          {rev.sourceTitle}
+                        </span>
+                        <Badge variant="default">
+                          Rev {rev.revisionNumber}/
+                          {rev.intervalsSnapshot?.length ||
+                            DEFAULT_REVISION_SCHEDULE_INTERVALS.length}
+                        </Badge>
+                        {rev.overdue ? <Badge variant="danger">Overdue</Badge> : null}
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                        {formatTaskDueDate(rev.scheduledDate, timeZone)}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void completeRevision.mutateAsync(rev.id)}
+                      disabled={completeRevision.isPending}
+                      className="shrink-0 rounded-md bg-indigo-50 px-2.5 py-1 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25 cursor-pointer"
+                    >
+                      Complete
+                    </button>
+                  </li>
+                ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
     </PageContainer>
   );
 }

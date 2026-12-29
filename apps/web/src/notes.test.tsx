@@ -6,6 +6,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MarkdownEditor } from './features/notes/components/MarkdownEditor';
 import { apiClient } from './lib/api';
+import { DashboardPage } from './pages/DashboardPage';
 import { NotesPage } from './pages/NotesPage';
 import { TasksPage } from './pages/TasksPage';
 import { useAuthStore } from './store/auth';
@@ -408,5 +409,148 @@ describe('Notes Management & Markdown Editor (Milestone 4.6)', () => {
         content: 'Updated task note',
       }),
     );
+  });
+
+  it('handles failed autosave with Retry, rapid successive edits, sorting, topic filter, linking, and fullscreen title/status', async () => {
+    const noteAlpha: Note = {
+      ...note1,
+      id: 'note-alpha',
+      title: 'Alpha Note',
+      roadmapNodeId: 'node-1',
+    };
+    const listSpy = vi.spyOn(apiClient, 'listNotes').mockResolvedValue({
+      success: true,
+      data: { items: [note1, noteAlpha], meta: { page: 1, limit: 15, total: 2, totalPages: 1 } },
+    });
+    vi.spyOn(apiClient, 'getNote').mockResolvedValue({ success: true, data: noteAlpha });
+
+    let resolveFirst!: (val: { success: true; data: Note }) => void;
+    const firstPromise = new Promise<{ success: true; data: Note }>((res) => {
+      resolveFirst = res;
+    });
+    const updateSpy = vi
+      .spyOn(apiClient, 'updateNote')
+      .mockResolvedValueOnce({
+        success: true,
+        data: { ...noteAlpha, roadmapNodeId: null },
+      })
+      .mockRejectedValueOnce(
+        new ApiClientError(500, { code: 'SAVE_FAILED', message: 'Network save error' }),
+      )
+      .mockImplementationOnce(() => firstPromise)
+      .mockResolvedValue({
+        success: true,
+        data: { ...noteAlpha, content: 'Second edit' },
+      });
+
+    renderWithQuery(
+      <Routes>
+        <Route path="/notes/:noteId" element={<NotesPage />} />
+      </Routes>,
+      '/notes/note-alpha',
+    );
+
+    expect(await screen.findByTestId('note-read-view')).toBeInTheDocument();
+
+    // Linked task & roadmap topic navigation links
+    expect(screen.getByRole('link', { name: /Task: Study Raft/ })).toHaveAttribute('href', '/tasks');
+    expect(screen.getByRole('link', { name: /Topic:.*Consensus/ })).toHaveAttribute(
+      'href',
+      '/roadmaps/rm-1',
+    );
+
+    // Sorting alphabetically and filtering by topic
+    fireEvent.change(screen.getByLabelText('Sort notes'), { target: { value: 'alphabetical' } });
+    fireEvent.change(screen.getByLabelText('Filter notes by topic'), {
+      target: { value: 'node-1' },
+    });
+    await waitFor(() =>
+      expect(listSpy).toHaveBeenLastCalledWith(
+        expect.objectContaining({ roadmapNodeId: 'node-1' }),
+      ),
+    );
+
+    // Enter edit mode
+    fireEvent.click(screen.getByRole('button', { name: 'Edit note' }));
+
+    // Unlink roadmap topic while task remains linked
+    fireEvent.change(screen.getByLabelText('Linked roadmap topic'), { target: { value: '' } });
+    await waitFor(() =>
+      expect(updateSpy).toHaveBeenCalledWith('note-alpha', {
+        taskId: 'task-1',
+        roadmapNodeId: null,
+      }),
+    );
+
+    // Failed autosave -> Retry
+    fireEvent.change(screen.getByLabelText('Markdown content'), {
+      target: { value: 'First edit' },
+    });
+    expect(
+      await screen.findByText('Network save error', {}, { timeout: 2500 }),
+    ).toBeInTheDocument();
+
+    // Retry triggers save; edit again while in-flight to test race condition protection
+    fireEvent.click(screen.getByRole('button', { name: 'Retry save' }));
+    fireEvent.change(screen.getByLabelText('Markdown content'), {
+      target: { value: 'Second edit' },
+    });
+    resolveFirst({ success: true, data: { ...noteAlpha, content: 'First edit' } });
+
+    // Latest content must remain 'Second edit' and eventually save
+    await waitFor(() =>
+      expect(updateSpy).toHaveBeenLastCalledWith('note-alpha', {
+        title: 'Alpha Note',
+        content: 'Second edit',
+      }),
+    );
+    expect(screen.getByLabelText('Markdown content')).toHaveValue('Second edit');
+
+    // Fullscreen mode keeps title and save status visible
+    fireEvent.click(screen.getByRole('button', { name: 'Enter fullscreen' }));
+    expect(screen.getByLabelText('Fullscreen note title')).toHaveValue('Alpha Note');
+  });
+
+  it('displays Recent Notes on DashboardPage with View all notes link and empty state', async () => {
+    vi.spyOn(apiClient, 'listTasks').mockResolvedValue({
+      success: true,
+      data: { items: [], meta: { page: 1, limit: 1, total: 0, totalPages: 1 } },
+    });
+    vi.spyOn(apiClient, 'listRevisions').mockResolvedValue({
+      success: true,
+      data: { items: [], meta: { page: 1, limit: 5, total: 0, totalPages: 1 } },
+    });
+    vi.spyOn(apiClient, 'listNotes')
+      .mockResolvedValueOnce({
+        success: true,
+        data: { items: [note1], meta: { page: 1, limit: 5, total: 1, totalPages: 1 } },
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        data: { items: [], meta: { page: 1, limit: 5, total: 0, totalPages: 1 } },
+      });
+
+    renderWithQuery(
+      <Routes>
+        <Route path="/dashboard" element={<DashboardPage />} />
+      </Routes>,
+      '/dashboard',
+    );
+
+    expect(await screen.findByText('Recent Notes')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'View all notes' })).toHaveAttribute('href', '/notes');
+    expect(await screen.findByRole('link', { name: /Raft Notes/ })).toHaveAttribute(
+      'href',
+      '/notes/note-1',
+    );
+
+    cleanup();
+    renderWithQuery(
+      <Routes>
+        <Route path="/dashboard" element={<DashboardPage />} />
+      </Routes>,
+      '/dashboard',
+    );
+    expect(await screen.findByText('No notes yet')).toBeInTheDocument();
   });
 });

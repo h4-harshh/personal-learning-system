@@ -10,11 +10,13 @@ import { toRoadmapNodeDto } from '../models/roadmap-node.model.js';
 import { toTaskDto, type TaskRecurrenceRecord } from '../models/task.model.js';
 import { folderRepository } from '../repositories/folder.repository.js';
 import { noteRepository } from '../repositories/note.repository.js';
+import { revisionRepository } from '../repositories/revision.repository.js';
 import { roadmapNodeRepository } from '../repositories/roadmap-node.repository.js';
 import { tagRepository } from '../repositories/tag.repository.js';
 import { taskRepository } from '../repositories/task.repository.js';
 import { AppError } from '../utils/app-error.js';
 import { assertValidObjectId, dedupeObjectIds, escapeRegex } from '../utils/object-id.js';
+import { revisionService } from './revision.service.js';
 
 async function validateFolderIds(
   userId: Types.ObjectId,
@@ -215,6 +217,27 @@ export const taskService = {
       return toTaskDto(existing);
     }
 
+    const isTransitioningToCompleted =
+      input.status === 'completed' && existing.status !== 'completed';
+
+    if (isTransitioningToCompleted) {
+      return withOptionalTransaction(async (session) => {
+        const updated = await taskRepository.updateByIdAndUser(
+          taskId,
+          userId,
+          setFields,
+          unsetFields,
+          session,
+        );
+        if (!updated) {
+          throw new AppError(404, 'TASK_NOT_FOUND', 'Task not found');
+        }
+
+        await revisionService.ensureScheduleForCompletedTask(userId, updated, session);
+        return toTaskDto(updated);
+      });
+    }
+
     const updated = await taskRepository.updateByIdAndUser(taskId, userId, setFields, unsetFields);
     if (!updated) {
       throw new AppError(404, 'TASK_NOT_FOUND', 'Task not found');
@@ -233,7 +256,10 @@ export const taskService = {
         throw new AppError(404, 'TASK_NOT_FOUND', 'Task not found');
       }
 
-      await noteRepository.cleanupOnTaskDelete(userId, taskId, session);
+      await Promise.all([
+        noteRepository.cleanupOnTaskDelete(userId, taskId, session),
+        revisionRepository.cancelPendingByTask(userId, taskId, session),
+      ]);
       return { deleted: true, id: taskId.toString() };
     });
   },

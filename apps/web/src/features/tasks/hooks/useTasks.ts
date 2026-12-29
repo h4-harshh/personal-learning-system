@@ -7,6 +7,7 @@ import type {
 } from '@pls/shared-types';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { folderKeys, folderService } from '../../folders/services/folder.service';
+import { revisionKeys } from '../../revisions/services/revision.service';
 import { roadmapKeys } from '../../roadmaps/services/roadmap.service';
 import { tagKeys, tagService } from '../../tags/services/tag.service';
 import { taskKeys, taskService } from '../services/task.service';
@@ -109,6 +110,7 @@ export function useUpdateTask() {
       void queryClient.invalidateQueries({ queryKey: taskKeys.all });
       void queryClient.invalidateQueries({ queryKey: taskKeys.detail(id) });
       void queryClient.invalidateQueries({ queryKey: roadmapKeys.all });
+      void queryClient.invalidateQueries({ queryKey: revisionKeys.all });
     },
   });
 }

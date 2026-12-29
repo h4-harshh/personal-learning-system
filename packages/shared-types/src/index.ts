@@ -367,6 +367,130 @@ export interface DeletedResourceData {
   id: EntityId;
 }
 
+export type RevisionSourceType = 'task' | 'roadmap_node';
+export type RevisionStatus = 'pending' | 'completed' | 'cancelled';
+
+export interface Revision {
+  id: EntityId;
+  userId: EntityId;
+  sourceType: RevisionSourceType;
+  taskId: EntityId | null;
+  roadmapNodeId: EntityId | null;
+  sourceTitle: string;
+  revisionNumber: number;
+  intervalDays: number;
+  scheduledDate: ISODateString;
+  status: RevisionStatus;
+  completedAt: ISODateString | null;
+  scheduleFinished: boolean;
+  intervalsSnapshot?: number[];
+  taskPriority?: TaskPriority | null;
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
+}
+
+export interface RescheduleRevisionRequest {
+  scheduledDate?: ISODateString;
+  snoozeDays?: number;
+}
+
+export interface CreateRevisionScheduleRequest {
+  taskId?: EntityId | null;
+  roadmapNodeId?: EntityId | null;
+  startDate?: ISODateString;
+}
+
+export interface ListRevisionsQuery {
+  page?: number;
+  limit?: number;
+  status?: RevisionStatus;
+  sourceType?: RevisionSourceType;
+  taskId?: EntityId;
+  roadmapNodeId?: EntityId;
+  dueAfter?: ISODateString;
+  dueBefore?: ISODateString;
+  search?: string;
+  sortBy?: 'scheduledDate' | 'createdAt' | 'completedAt' | 'revisionNumber';
+  sortOrder?: 'asc' | 'desc';
+}
+
+export interface CompleteRevisionResult {
+  completedRevision: Revision;
+  nextRevision: Revision | null;
+  scheduleFinished: boolean;
+}
+
+export type ExportDataType = 'tasks' | 'roadmaps' | 'notes' | 'revisions';
+export type ExportFormat = 'csv' | 'xlsx';
+
+export interface ImportValidationError {
+  row: number;
+  column: string;
+  message: string;
+}
+
+export interface ImportDuplicateInfo {
+  row: number;
+  kind: 'in_file_task' | 'existing_task' | 'existing_roadmap';
+  title: string;
+  message: string;
+}
+
+export interface ImportPreviewRow {
+  row: number;
+  roadmapId?: string;
+  roadmap?: string;
+  roadmapDescription?: string;
+  roadmapCategory?: string;
+  roadmapStatus?: RoadmapStatus;
+  roadmapColor?: string;
+  section?: string;
+  topic?: string;
+  subtopic?: string;
+  nodeId?: string;
+  nodeTitle?: string;
+  nodeDescription?: string;
+  nodeType?: RoadmapNodeType;
+  nodeStatus?: RoadmapNodeStatus;
+  parentId?: string;
+  parentTopic?: string;
+  position?: number;
+  taskTitle: string;
+  description?: string;
+  priority: TaskPriority;
+  status: TaskStatus;
+  startDate?: string;
+  dueDate?: string;
+  estimatedMinutes?: number;
+  actualDurationMinutes?: number;
+  recurrenceFrequency?: RecurrenceFrequency;
+  recurrenceInterval?: number;
+  folderIds?: string[];
+  tagIds?: string[];
+  roadmapNodeIds?: string[];
+}
+
+export interface ImportPreviewResult {
+  valid: boolean;
+  totalRows: number;
+  summary: {
+    roadmapsToCreate: number;
+    topicsToCreate: number;
+    tasksToCreate: number;
+    duplicateCount: number;
+  };
+  rows: ImportPreviewRow[];
+  errors: ImportValidationError[];
+  duplicates: ImportDuplicateInfo[];
+}
+
+export interface ImportConfirmResult {
+  createdRoadmaps: number;
+  createdTopics: number;
+  createdTasks: number;
+  skippedDuplicates: number;
+}
+
 export type FolderResponse = ApiResponse<Folder>;
 export type FoldersResponse = ApiResponse<Folder[]>;
 export type FolderTreeResponse = ApiResponse<FolderTreeNode[]>;
@@ -382,4 +506,9 @@ export type RoadmapNodesListResponse = ApiResponse<RoadmapNode[]>;
 export type TaskListResponse = ApiResponse<Task[]>;
 export type NoteResponse = ApiResponse<Note>;
 export type NotesResponse = ApiResponse<PaginatedResponse<Note>>;
+export type RevisionResponse = ApiResponse<Revision>;
+export type RevisionsResponse = ApiResponse<PaginatedResponse<Revision>>;
+export type CompleteRevisionResponse = ApiResponse<CompleteRevisionResult>;
+export type ImportPreviewResponse = ApiResponse<ImportPreviewResult>;
+export type ImportConfirmResponse = ApiResponse<ImportConfirmResult>;
 export type DeleteResponse = ApiResponse<DeletedResourceData>;

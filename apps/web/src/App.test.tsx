@@ -144,4 +144,70 @@ describe('Web Application Foundation', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
+
+  it('renders 404 NotFoundPage fallback for invalid authenticated routes', async () => {
+    useAuthStore.getState().setSession(mockUser, 'access-token-in-memory');
+    window.history.pushState({}, '', '/nonexistent-route-xyz');
+
+    render(<App />);
+    expect(await screen.findByText('404 — Page not found')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to Dashboard' })).toHaveAttribute(
+      'href',
+      '/dashboard',
+    );
+  });
+
+  it('searches across tasks, roadmaps, and notes in Header Quick Search', async () => {
+    useAuthStore.getState().setSession(mockUser, 'access-token-in-memory');
+    vi.spyOn(apiClient, 'listTasks').mockResolvedValue({
+      success: true,
+      data: {
+        items: [
+          {
+            id: 't-qs-1',
+            userId: 'user-1',
+            title: 'Quick Search Task Match',
+            status: 'todo',
+            priority: 'medium',
+            startDate: null,
+            dueDate: null,
+            completedAt: null,
+            folderIds: [],
+            tagIds: [],
+            roadmapNodeIds: [],
+            recurrence: null,
+            estimatedDurationMinutes: null,
+            actualDurationMinutes: null,
+            position: 0,
+            createdAt: '2026-01-01T00:00:00.000Z',
+            updatedAt: '2026-01-01T00:00:00.000Z',
+          },
+        ],
+        meta: { page: 1, limit: 5, total: 1, totalPages: 1 },
+      },
+    });
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/dashboard']}>
+          <Routes>
+            <Route element={<AuthGuard />}>
+              <Route element={<AppShell />}>
+                <Route path="/dashboard" element={<DashboardPage />} />
+                <Route path="/tasks" element={<div>Tasks View</div>} />
+              </Route>
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Search workspace' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Quick Search' });
+    const searchInput = within(dialog).getByLabelText('Quick search input');
+    fireEvent.change(searchInput, { target: { value: 'Quick' } });
+
+    expect(await within(dialog).findByText('Quick Search Task Match')).toBeInTheDocument();
+  });
 });

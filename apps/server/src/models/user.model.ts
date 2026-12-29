@@ -7,6 +7,7 @@ export interface UserRecord {
   email: string;
   passwordHash: string;
   preferences: UserPreferences;
+  revisionIntervalsCustomized?: boolean;
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -89,6 +90,10 @@ const userSchema = new Schema<UserRecord>(
       type: Boolean,
       required: true,
       default: true,
+    },
+    revisionIntervalsCustomized: {
+      type: Boolean,
+      default: false,
     },
   },
   {

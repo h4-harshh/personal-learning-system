@@ -1,8 +1,9 @@
-import type { Task } from '@pls/shared-types';
+import type { Revision, Task } from '@pls/shared-types';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { Badge, Button, cn } from '../../../components/ui';
 import { formatDayTitle, formatShortDayLabel, parseDateKey } from '../utils/calendar-dates';
+import { CalendarRevisionPill } from './CalendarRevisionPill';
 import { CalendarTaskPill } from './CalendarTaskPill';
 
 const WEEKDAY_HEADERS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -17,11 +18,13 @@ export interface MonthViewProps {
   timeZone: string;
   nowIso: string;
   tasksByDate: Map<string, Task[]>;
+  revisionsByDate?: Map<string, Revision[]>;
   reschedulingTaskId: string | null;
   onSelectDate: (dateKey: string) => void;
   onOpenDayView: (dateKey: string) => void;
   onCreateForDate: (dateKey: string) => void;
   onSelectTask: (task: Task) => void;
+  onSelectRevision?: (revision: Revision) => void;
   onDragStartTask: (task: Task, e: React.DragEvent<HTMLButtonElement>) => void;
   onDragEndTask: () => void;
   onDropOnDate: (dateKey: string, e: React.DragEvent<HTMLElement>) => void;
@@ -36,17 +39,20 @@ export function MonthView({
   timeZone,
   nowIso,
   tasksByDate,
+  revisionsByDate = new Map<string, Revision[]>(),
   reschedulingTaskId,
   onSelectDate,
   onOpenDayView,
   onCreateForDate,
   onSelectTask,
+  onSelectRevision,
   onDragStartTask,
   onDragEndTask,
   onDropOnDate,
 }: MonthViewProps) {
   const [dragOverKey, setDragOverKey] = useState<string | null>(null);
   const selectedDayTasks = tasksByDate.get(selectedDateKey) ?? [];
+  const selectedDayRevisions = revisionsByDate.get(selectedDateKey) ?? [];
 
   return (
     <div className="space-y-4">
@@ -71,8 +77,14 @@ export function MonthView({
             const isToday = dateKey === todayKey;
             const isSelected = dateKey === selectedDateKey;
             const dayTasks = tasksByDate.get(dateKey) ?? [];
-            const visibleTasks = dayTasks.slice(0, MAX_VISIBLE_MONTH_TASKS);
-            const hiddenCount = Math.max(0, dayTasks.length - MAX_VISIBLE_MONTH_TASKS);
+            const dayRevisions = revisionsByDate.get(dateKey) ?? [];
+            const visibleRevisions = dayRevisions.slice(0, 2);
+            const taskSlots = Math.max(0, MAX_VISIBLE_MONTH_TASKS - visibleRevisions.length);
+            const visibleTasks = dayTasks.slice(0, taskSlots);
+            const hiddenCount = Math.max(
+              0,
+              dayTasks.length - visibleTasks.length + (dayRevisions.length - visibleRevisions.length),
+            );
             const isDropTarget = dragOverKey === dateKey;
 
             return (
@@ -139,8 +151,17 @@ export function MonthView({
                   </button>
                 </div>
 
-                {/* Desktop task pills */}
+                {/* Desktop task & revision pills */}
                 <div className="mt-1.5 hidden flex-1 space-y-1 md:block">
+                  {visibleRevisions.map((rev) => (
+                    <CalendarRevisionPill
+                      key={rev.id}
+                      revision={rev}
+                      timeZone={timeZone}
+                      nowIso={nowIso}
+                      onSelect={(r) => onSelectRevision?.(r)}
+                    />
+                  ))}
                   {visibleTasks.map((task) => (
                     <CalendarTaskPill
                       key={task.id}
@@ -212,12 +233,22 @@ export function MonthView({
           </div>
         </div>
 
-        {selectedDayTasks.length === 0 ? (
+        {selectedDayTasks.length === 0 && selectedDayRevisions.length === 0 ? (
           <p className="text-xs text-zinc-500 dark:text-zinc-400">
             No tasks scheduled for this date.
           </p>
         ) : (
           <div className="space-y-1.5">
+            {selectedDayRevisions.map((rev) => (
+              <CalendarRevisionPill
+                key={rev.id}
+                revision={rev}
+                timeZone={timeZone}
+                nowIso={nowIso}
+                showTime
+                onSelect={(r) => onSelectRevision?.(r)}
+              />
+            ))}
             {selectedDayTasks.map((task) => (
               <CalendarTaskPill
                 key={task.id}

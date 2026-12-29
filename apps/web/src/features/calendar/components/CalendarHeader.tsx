@@ -1,8 +1,9 @@
-import type { TaskPriority, TaskStatus } from '@pls/shared-types';
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import type { Folder, Tag, TaskPriority, TaskStatus } from '@pls/shared-types';
+import { ChevronLeft, ChevronRight, Plus, X } from 'lucide-react';
 import { Button, Select, cn } from '../../../components/ui';
 
 export type CalendarViewMode = 'month' | 'week' | 'day';
+export type CalendarItemTypeFilter = 'all' | 'tasks' | 'revisions';
 
 export interface CalendarHeaderProps {
   view: CalendarViewMode;
@@ -15,6 +16,15 @@ export interface CalendarHeaderProps {
   onStatusFilterChange: (value: TaskStatus | '') => void;
   priorityFilter: TaskPriority | '';
   onPriorityFilterChange: (value: TaskPriority | '') => void;
+  folderFilter: string;
+  onFolderFilterChange: (value: string) => void;
+  tagFilter: string;
+  onTagFilterChange: (value: string) => void;
+  itemTypeFilter: CalendarItemTypeFilter;
+  onItemTypeFilterChange: (value: CalendarItemTypeFilter) => void;
+  folders: Folder[];
+  tags: Tag[];
+  onClearFilters: () => void;
   onAddTask: () => void;
 }
 
@@ -35,8 +45,20 @@ export function CalendarHeader({
   onStatusFilterChange,
   priorityFilter,
   onPriorityFilterChange,
+  folderFilter,
+  onFolderFilterChange,
+  tagFilter,
+  onTagFilterChange,
+  itemTypeFilter,
+  onItemTypeFilterChange,
+  folders,
+  tags,
+  onClearFilters,
   onAddTask,
 }: CalendarHeaderProps) {
+  const hasFilters = Boolean(
+    statusFilter || priorityFilter || folderFilter || tagFilter || itemTypeFilter !== 'all',
+  );
   return (
     <div className="space-y-3">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -136,6 +158,46 @@ export function CalendarHeader({
             ]}
           />
         </div>
+        <div className="w-40">
+          <Select
+            aria-label="Filter calendar by folder"
+            value={folderFilter}
+            onChange={(e) => onFolderFilterChange(e.target.value)}
+            options={[
+              { value: '', label: 'All folders' },
+              ...folders.map((f) => ({ value: f.id, label: f.name })),
+            ]}
+          />
+        </div>
+        <div className="w-40">
+          <Select
+            aria-label="Filter calendar by tag"
+            value={tagFilter}
+            onChange={(e) => onTagFilterChange(e.target.value)}
+            options={[
+              { value: '', label: 'All tags' },
+              ...tags.map((t) => ({ value: t.id, label: `#${t.name}` })),
+            ]}
+          />
+        </div>
+        <div className="w-40">
+          <Select
+            aria-label="Filter calendar by item type"
+            value={itemTypeFilter}
+            onChange={(e) => onItemTypeFilterChange(e.target.value as CalendarItemTypeFilter)}
+            options={[
+              { value: 'all', label: 'Tasks & Revisions' },
+              { value: 'tasks', label: 'Tasks only' },
+              { value: 'revisions', label: 'Revisions only' },
+            ]}
+          />
+        </div>
+        {hasFilters ? (
+          <Button variant="ghost" size="sm" onClick={onClearFilters}>
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Clear filters</span>
+          </Button>
+        ) : null}
       </div>
     </div>
   );

@@ -35,7 +35,13 @@ export const themePreferenceSchema = z.enum(['light', 'dark', 'system']);
 export const userPreferencesSchema = z.object({
   timezone: z.string().trim().min(1).max(100),
   theme: themePreferenceSchema,
-  revisionIntervals: z.array(z.number().int().min(1).max(365)).min(1).max(20),
+  revisionIntervals: z
+    .array(z.number().int().min(1).max(365))
+    .min(1)
+    .max(20)
+    .refine((vals) => new Set(vals).size === vals.length, {
+      message: 'Revision intervals must not contain duplicates',
+    }),
   dailySummaryEnabled: z.boolean(),
   dailySummaryTime: z
     .string()
@@ -309,6 +315,72 @@ export const listNotesQuerySchema = paginationQuerySchema.extend({
   search: z.string().trim().max(200).optional(),
 });
 
+// Revisions
+export const revisionSourceTypeSchema = z.enum(['task', 'roadmap_node']);
+export const revisionStatusSchema = z.enum(['pending', 'completed', 'cancelled']);
+
+export const createRevisionScheduleSchema = z
+  .object({
+    taskId: objectIdStringSchema.nullable().optional(),
+    roadmapNodeId: objectIdStringSchema.nullable().optional(),
+    startDate: z.string().datetime().optional(),
+  })
+  .strict()
+  .refine(
+    (data) => {
+      const hasTask = Boolean(data.taskId);
+      const hasNode = Boolean(data.roadmapNodeId);
+      return (hasTask && !hasNode) || (!hasTask && hasNode);
+    },
+    {
+      message: 'Revision schedule must target either a task or a roadmap topic',
+    },
+  );
+
+export const rescheduleRevisionSchema = z
+  .object({
+    scheduledDate: z.string().datetime().optional(),
+    snoozeDays: z.number().int().min(1).max(365).optional(),
+  })
+  .refine(
+    (data) => {
+      const hasDate = Boolean(data.scheduledDate);
+      const hasSnooze = data.snoozeDays !== undefined;
+      return (hasDate && !hasSnooze) || (!hasDate && hasSnooze);
+    },
+    {
+      message: 'Provide either scheduledDate or snoozeDays',
+    },
+  );
+
+export const listRevisionsQuerySchema = paginationQuerySchema
+  .extend({
+    status: revisionStatusSchema.optional(),
+    sourceType: revisionSourceTypeSchema.optional(),
+    taskId: objectIdStringSchema.optional(),
+    roadmapNodeId: objectIdStringSchema.optional(),
+    dueAfter: z.string().datetime().optional(),
+    dueBefore: z.string().datetime().optional(),
+    search: z.string().trim().min(1).max(200).optional(),
+    sortBy: z
+      .enum(['scheduledDate', 'createdAt', 'completedAt', 'revisionNumber'])
+      .default('scheduledDate'),
+    sortOrder: z.enum(['asc', 'desc']).default('asc'),
+  })
+  .refine((data) => hasValidDateRange(data.dueAfter, data.dueBefore), {
+    message: 'dueBefore cannot be earlier than dueAfter',
+    path: ['dueBefore'],
+  });
+
+// Import / Export
+export const exportDataTypeSchema = z.enum(['tasks', 'roadmaps', 'notes', 'revisions']);
+export const exportFormatSchema = z.enum(['csv', 'xlsx']);
+
+export const exportQuerySchema = z.object({
+  type: exportDataTypeSchema,
+  format: exportFormatSchema.default('csv'),
+});
+
 export type CreateFolderInput = z.infer<typeof createFolderSchema>;
 export type UpdateFolderInput = z.infer<typeof updateFolderSchema>;
 export type CreateTagInput = z.infer<typeof createTagSchema>;
@@ -324,3 +396,7 @@ export type MoveRoadmapNodeInput = z.infer<typeof moveRoadmapNodeSchema>;
 export type CreateNoteInput = z.infer<typeof createNoteSchema>;
 export type UpdateNoteInput = z.infer<typeof updateNoteSchema>;
 export type ListNotesQueryInput = z.infer<typeof listNotesQuerySchema>;
+export type CreateRevisionScheduleInput = z.infer<typeof createRevisionScheduleSchema>;
+export type RescheduleRevisionInput = z.infer<typeof rescheduleRevisionSchema>;
+export type ListRevisionsQueryInput = z.infer<typeof listRevisionsQuerySchema>;
+export type ExportQueryInput = z.infer<typeof exportQuerySchema>;

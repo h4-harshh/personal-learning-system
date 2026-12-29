@@ -1,7 +1,10 @@
 import type { Folder, Tag, Task } from '@pls/shared-types';
-import { Calendar, Clock, FolderKanban, Tag as TagIcon } from 'lucide-react';
+import { Calendar, Clock, FolderKanban, RotateCcw, Tag as TagIcon } from 'lucide-react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge, Button, Dialog } from '../../../components/ui';
+import { getErrorMessage } from '../../../lib/error';
+import { useCreateRevisionSchedule } from '../../revisions/hooks/useRevisions';
 import { formatTaskDueDate } from '../utils/date-boundaries';
 import { PriorityBadge, StatusBadge } from './TaskBadge';
 
@@ -24,7 +27,21 @@ export function TaskDetailDialog({
   tags,
   timeZone,
 }: TaskDetailDialogProps) {
+  const createRevision = useCreateRevisionSchedule();
+  const [revisionMsg, setRevisionMsg] = useState<string | null>(null);
+
   if (!task) return null;
+
+  async function handleScheduleRevision() {
+    if (!task) return;
+    setRevisionMsg(null);
+    try {
+      await createRevision.mutateAsync({ taskId: task.id });
+      setRevisionMsg('Revision schedule started (Day 1).');
+    } catch (err) {
+      setRevisionMsg(getErrorMessage(err, 'Could not schedule revision'));
+    }
+  }
 
   const folderMap = new Map(folders.map((f) => [f.id, f]));
   const tagMap = new Map(tags.map((t) => [t.id, t]));
@@ -52,6 +69,14 @@ export function TaskDetailDialog({
             </Button>
           ) : null}
           <Button
+            variant="outline"
+            onClick={() => void handleScheduleRevision()}
+            loading={createRevision.isPending}
+          >
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Schedule Revision</span>
+          </Button>
+          <Button
             onClick={() => {
               onClose();
               onEdit(task);
@@ -72,6 +97,11 @@ export function TaskDetailDialog({
             </Badge>
           ) : null}
         </div>
+        {revisionMsg ? (
+          <p className="text-xs font-medium text-indigo-600 dark:text-indigo-400">
+            {revisionMsg}
+          </p>
+        ) : null}
 
         {task.description ? (
           <p className="whitespace-pre-wrap rounded-lg bg-zinc-50 p-3 text-xs text-zinc-700 dark:bg-zinc-950 dark:text-zinc-300">

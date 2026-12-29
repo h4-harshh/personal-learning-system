@@ -3,18 +3,25 @@ import type {
   ApiErrorPayload,
   ApiErrorResponse,
   AuthResponse,
+  CompleteRevisionResponse,
   CreateFolderRequest,
   CreateNoteRequest,
+  CreateRevisionScheduleRequest,
   CreateRoadmapNodeRequest,
   CreateRoadmapRequest,
   CreateTagRequest,
   CreateTaskRequest,
   DeleteResponse,
+  ExportDataType,
+  ExportFormat,
   FolderResponse,
   FoldersResponse,
   FolderTreeResponse,
   HealthCheckResponse,
+  ImportConfirmResponse,
+  ImportPreviewResponse,
   ListNotesQuery,
+  ListRevisionsQuery,
   ListTasksQuery,
   LoginRequest,
   LogoutResponse,
@@ -24,6 +31,9 @@ import type {
   RefreshRequest,
   RefreshResponse,
   RegisterRequest,
+  RescheduleRevisionRequest,
+  RevisionResponse,
+  RevisionsResponse,
   RoadmapNodeResponse,
   RoadmapNodesListResponse,
   RoadmapNodesTreeResponse,
@@ -110,8 +120,12 @@ export function createApiClient(config: ApiClientConfig) {
     };
 
     if (body !== undefined) {
-      headers['Content-Type'] = headers['Content-Type'] ?? 'application/json';
-      init.body = typeof body === 'string' ? body : JSON.stringify(body);
+      if (typeof FormData !== 'undefined' && body instanceof FormData) {
+        init.body = body;
+      } else {
+        headers['Content-Type'] = headers['Content-Type'] ?? 'application/json';
+        init.body = typeof body === 'string' ? body : JSON.stringify(body);
+      }
     }
 
     const url = `${baseUrl}${path.startsWith('/') ? path : `/${path}`}`;
@@ -130,6 +144,37 @@ export function createApiClient(config: ApiClientConfig) {
     }
 
     return payload as T;
+  }
+
+  async function downloadFile(path: string): Promise<{ blob: Blob; filename: string | null }> {
+    const dynamicHeaders = config.getHeaders ? await config.getHeaders() : {};
+    const url = `${baseUrl}${path.startsWith('/') ? path : `/${path}`}`;
+    const response = await fetchFn(url, {
+      method: 'GET',
+      ...(config.credentials !== undefined ? { credentials: config.credentials } : {}),
+      headers: {
+        ...dynamicHeaders,
+      },
+    });
+
+    if (!response.ok) {
+      const contentType = response.headers.get('content-type') ?? '';
+      const payload = contentType.includes('application/json')
+        ? ((await response.json()) as Partial<ApiErrorResponse> | null)
+        : null;
+      throw new ApiClientError(
+        response.status,
+        payload?.error ?? {
+          code: 'HTTP_ERROR',
+          message: `Download failed with status ${response.status}`,
+        },
+      );
+    }
+
+    const disposition = response.headers.get('content-disposition') ?? '';
+    const match = /filename="?([^";]+)"?/i.exec(disposition);
+    const blob = await response.blob();
+    return { blob, filename: match?.[1] ?? null };
   }
 
   return {
@@ -255,6 +300,46 @@ export function createApiClient(config: ApiClientConfig) {
       request<NoteResponse>(`${API_ROUTES.notes}/${id}`, { method: 'PATCH', body }),
     deleteNote: (id: string) =>
       request<DeleteResponse>(`${API_ROUTES.notes}/${id}`, { method: 'DELETE' }),
+
+    // Revisions
+    listRevisions: (query?: ListRevisionsQuery) =>
+      request<RevisionsResponse>(`${API_ROUTES.revisions}${toQueryString(query)}`, {
+        method: 'GET',
+      }),
+    createRevisionSchedule: (body: CreateRevisionScheduleRequest) =>
+      request<RevisionResponse>(API_ROUTES.revisions, { method: 'POST', body }),
+    completeRevision: (id: string) =>
+      request<CompleteRevisionResponse>(`${API_ROUTES.revisions}/${id}/complete`, {
+        method: 'POST',
+      }),
+    cancelRevision: (id: string) =>
+      request<RevisionResponse>(`${API_ROUTES.revisions}/${id}/cancel`, {
+        method: 'POST',
+      }),
+    rescheduleRevision: (id: string, body: RescheduleRevisionRequest) =>
+      request<RevisionResponse>(`${API_ROUTES.revisions}/${id}/reschedule`, {
+        method: 'POST',
+        body,
+      }),
+
+    // Import / Export
+    previewImport: (formData: FormData) =>
+      request<ImportPreviewResponse>(`${API_ROUTES.importExport}/import/preview`, {
+        method: 'POST',
+        body: formData,
+      }),
+    confirmImport: (formData: FormData, skipDuplicates = false) =>
+      request<ImportConfirmResponse>(
+        `${API_ROUTES.importExport}/import/confirm?skipDuplicates=${String(skipDuplicates)}`,
+        {
+          method: 'POST',
+          body: formData,
+        },
+      ),
+    downloadTemplate: (format: ExportFormat) =>
+      downloadFile(`${API_ROUTES.importExport}/template?format=${format}`),
+    exportData: (type: ExportDataType, format: ExportFormat) =>
+      downloadFile(`${API_ROUTES.importExport}/export?type=${type}&format=${format}`),
   };
 }
 

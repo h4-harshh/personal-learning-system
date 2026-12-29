@@ -1,5 +1,5 @@
 import type { Roadmap } from '@pls/shared-types';
-import { Map as MapIcon, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { Map as MapIcon, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PageContainer } from '../components/layout/PageContainer';
@@ -16,6 +16,8 @@ import {
   Input,
   LoadingState,
 } from '../components/ui';
+import { ExportMenuButton } from '../features/import-export/components/ExportMenuButton';
+import { ImportPlanDialog } from '../features/import-export/components/ImportPlanDialog';
 import { RoadmapFormDialog } from '../features/roadmaps/components/RoadmapFormDialog';
 import {
   useDeleteRoadmap,
@@ -33,6 +35,7 @@ export function RoadmapsPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [editingRoadmap, setEditingRoadmap] = useState<Roadmap | null>(null);
   const [deletingRoadmap, setDeletingRoadmap] = useState<Roadmap | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const allRoadmaps = useMemo(() => roadmapsQuery.data ?? [], [roadmapsQuery.data]);
@@ -76,8 +79,13 @@ export function RoadmapsPage() {
       title="Learning Roadmaps"
       description="Structure your learning paths, topics, and linked tasks."
       actions={
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Badge variant="secondary">{allRoadmaps.length} roadmaps</Badge>
+          <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}>
+            <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Import</span>
+          </Button>
+          <ExportMenuButton dataType="roadmaps" />
           <Button
             onClick={() => {
               setEditingRoadmap(null);
@@ -257,6 +265,8 @@ export function RoadmapsPage() {
         confirmLabel="Delete"
         loading={deleteRoadmap.isPending}
       />
+
+      <ImportPlanDialog open={importOpen} onClose={() => setImportOpen(false)} />
     </PageContainer>
   );
 }

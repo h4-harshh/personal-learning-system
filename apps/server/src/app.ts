@@ -9,7 +9,9 @@ import { notFoundHandler } from './middleware/not-found.js';
 import { authRouter } from './routes/auth.routes.js';
 import { folderRouter } from './routes/folder.routes.js';
 import { healthRouter } from './routes/health.js';
+import { importExportRouter } from './routes/import-export.routes.js';
 import { noteRouter } from './routes/note.routes.js';
+import { revisionRouter } from './routes/revision.routes.js';
 import { roadmapNodeRouter } from './routes/roadmap-node.routes.js';
 import { roadmapRouter } from './routes/roadmap.routes.js';
 import { tagRouter } from './routes/tag.routes.js';
@@ -38,6 +40,8 @@ export function createApp(): Express {
   app.use(API_ROUTES.roadmaps, roadmapRouter);
   app.use(API_ROUTES.roadmapNodes, roadmapNodeRouter);
   app.use(API_ROUTES.notes, noteRouter);
+  app.use(API_ROUTES.revisions, revisionRouter);
+  app.use(API_ROUTES.importExport, importExportRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

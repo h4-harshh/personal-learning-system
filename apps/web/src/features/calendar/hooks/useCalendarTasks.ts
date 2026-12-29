@@ -9,6 +9,8 @@ export interface UseCalendarTasksParams {
   dueBefore: string;
   status?: TaskStatus | '';
   priority?: TaskPriority | '';
+  folderId?: string;
+  tagId?: string;
   timeZone: string;
 }
 
@@ -19,6 +21,8 @@ export function useCalendarTasks({
   dueBefore,
   status,
   priority,
+  folderId,
+  tagId,
   timeZone,
 }: UseCalendarTasksParams) {
   const queryParams = {
@@ -26,6 +30,8 @@ export function useCalendarTasks({
     dueBefore,
     ...(status ? { status } : {}),
     ...(priority ? { priority } : {}),
+    ...(folderId ? { folderId } : {}),
+    ...(tagId ? { tagId } : {}),
   };
 
   const query = useQuery({
@@ -41,6 +47,8 @@ export function useCalendarTasks({
         dueBefore,
         ...(status ? { status } : {}),
         ...(priority ? { priority } : {}),
+        ...(folderId ? { folderId } : {}),
+        ...(tagId ? { tagId } : {}),
       });
 
       const items = [...firstPage.items];
@@ -58,6 +66,8 @@ export function useCalendarTasks({
               dueBefore,
               ...(status ? { status } : {}),
               ...(priority ? { priority } : {}),
+              ...(folderId ? { folderId } : {}),
+              ...(tagId ? { tagId } : {}),
             }),
           ),
         );

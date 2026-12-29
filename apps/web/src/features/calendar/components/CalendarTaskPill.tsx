@@ -1,4 +1,5 @@
 import type { Task, TaskPriority } from '@pls/shared-types';
+import { Repeat } from 'lucide-react';
 import { cn } from '../../../components/ui';
 import { formatTaskTimeOnly, isTaskOverdue } from '../utils/calendar-dates';
 
@@ -61,6 +62,9 @@ export function CalendarTaskPill({
         aria-hidden="true"
       />
       <span className="min-w-0 flex-1 truncate font-medium">{task.title}</span>
+      {task.recurrence ? (
+        <Repeat className="h-2.5 w-2.5 shrink-0 text-zinc-400 dark:text-zinc-500" aria-label="Recurring task" />
+      ) : null}
       {timeLabel ? (
         <span className="shrink-0 text-[10px] text-zinc-400 dark:text-zinc-500">{timeLabel}</span>
       ) : null}

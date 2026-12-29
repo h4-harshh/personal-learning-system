@@ -25,6 +25,8 @@ export const APP_CONFIG = {
   },
 } as const;
 
+export const DEFAULT_REVISION_SCHEDULE_INTERVALS = [1, 3, 7, 28, 90] as const;
+
 export const API_ROUTES = {
   health: `${APP_CONFIG.apiPrefix}/health`,
   auth: {
@@ -44,4 +46,6 @@ export const API_ROUTES = {
   roadmaps: `${APP_CONFIG.apiPrefix}/roadmaps`,
   roadmapNodes: `${APP_CONFIG.apiPrefix}/roadmap-nodes`,
   notes: `${APP_CONFIG.apiPrefix}/notes`,
+  revisions: `${APP_CONFIG.apiPrefix}/revisions`,
+  importExport: `${APP_CONFIG.apiPrefix}/import-export`,
 } as const;

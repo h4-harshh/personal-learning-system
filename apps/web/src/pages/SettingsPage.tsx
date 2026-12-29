@@ -1,3 +1,4 @@
+import { APP_CONFIG, DEFAULT_REVISION_SCHEDULE_INTERVALS } from '@pls/config';
 import type { ThemePreference } from '@pls/shared-types';
 import { updatePreferencesSchema, updateProfileSchema } from '@pls/shared-validation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -46,6 +47,9 @@ export function SettingsPage() {
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
   const [dailySummaryEnabled, setDailySummaryEnabled] = useState(false);
   const [dailySummaryTime, setDailySummaryTime] = useState('09:00');
+  const [revisionIntervalsText, setRevisionIntervalsText] = useState(
+    DEFAULT_REVISION_SCHEDULE_INTERVALS.join(', '),
+  );
   const [prefError, setPrefError] = useState<string | null>(null);
   const [prefSaved, setPrefSaved] = useState(false);
 
@@ -62,6 +66,13 @@ export function SettingsPage() {
       setNotificationsEnabled(preferencesQuery.data.notificationsEnabled);
       setDailySummaryEnabled(preferencesQuery.data.dailySummaryEnabled);
       setDailySummaryTime(preferencesQuery.data.dailySummaryTime);
+      const intervals = preferencesQuery.data.revisionIntervals;
+      const legacy = APP_CONFIG.defaults.revisionIntervals;
+      const isLegacy =
+        intervals.length === legacy.length && intervals.every((v, idx) => v === legacy[idx]);
+      setRevisionIntervalsText(
+        (isLegacy ? DEFAULT_REVISION_SCHEDULE_INTERVALS : intervals).join(', '),
+      );
     }
   }, [preferencesQuery.data]);
 
@@ -86,9 +97,14 @@ export function SettingsPage() {
       notificationsEnabled: boolean;
       dailySummaryEnabled: boolean;
       dailySummaryTime: string;
+      revisionIntervals: number[];
     }) => apiClient.updatePreferences(payload),
     onSuccess: (res) => {
       queryClient.setQueryData(['users', 'preferences'], res.data);
+      const currentUser = useAuthStore.getState().user;
+      if (currentUser && accessToken) {
+        setSession({ ...currentUser, preferences: res.data }, accessToken);
+      }
       setTheme(res.data.theme);
       setPrefSaved(true);
     },
@@ -118,18 +134,33 @@ export function SettingsPage() {
     setPrefError(null);
     setPrefSaved(false);
 
+    const rawTokens = revisionIntervalsText
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const parsedIntervals = rawTokens.map((s) => Number(s));
+    if (
+      rawTokens.length === 0 ||
+      parsedIntervals.some((n) => !Number.isInteger(n) || n < 1 || n > 365)
+    ) {
+      setPrefError('Revision intervals must be comma-separated positive integers (1–365)');
+      return;
+    }
+
     const payload = {
       theme: themePref,
       timezone,
       notificationsEnabled,
       dailySummaryEnabled,
       dailySummaryTime,
+      revisionIntervals: [...parsedIntervals].sort((a, b) => a - b),
     };
 
     const parsed = updatePreferencesSchema.safeParse(payload);
     if (!parsed.success) {
+      const formErr = parsed.error.flatten().formErrors[0];
       const firstError = Object.values(parsed.error.flatten().fieldErrors).flat()[0];
-      setPrefError(firstError ?? 'Invalid preferences input');
+      setPrefError(firstError ?? formErr ?? 'Invalid preferences input');
       return;
     }
 
@@ -216,6 +247,13 @@ export function SettingsPage() {
                       value={dailySummaryTime}
                       onChange={(e) => setDailySummaryTime(e.target.value)}
                       placeholder="09:00"
+                    />
+
+                    <Input
+                      label="Revision intervals (days, comma-separated)"
+                      value={revisionIntervalsText}
+                      onChange={(e) => setRevisionIntervalsText(e.target.value)}
+                      placeholder="1, 3, 7, 28, 90"
                     />
 
                     <label className="flex items-center gap-2 text-xs font-medium text-zinc-700 dark:text-zinc-300">

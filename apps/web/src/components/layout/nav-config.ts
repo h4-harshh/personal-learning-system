@@ -1,10 +1,12 @@
 import {
+  ArrowUpDown,
   Calendar,
   CheckSquare,
   FileText,
   FolderKanban,
   LayoutDashboard,
   Map,
+  RotateCcw,
   Settings,
   Tag,
   type LucideIcon,
@@ -24,10 +26,12 @@ export const PRIMARY_NAV_ITEMS: NavItem[] = [
   { label: 'Folders', to: '/folders', icon: FolderKanban },
   { label: 'Tags', to: '/tags', icon: Tag },
   { label: 'Learning Roadmaps', to: '/roadmaps', icon: Map },
+  { label: 'Revisions', to: '/revisions', icon: RotateCcw },
   { label: 'Notes', to: '/notes', icon: FileText },
 ];
 
 export const SECONDARY_NAV_ITEMS: NavItem[] = [
+  { label: 'Import & Export', to: '/import-export', icon: ArrowUpDown },
   { label: 'Settings', to: '/settings', icon: Settings },
 ];
 
@@ -65,8 +69,16 @@ export const ROUTE_META: Record<string, RouteMeta> = {
     title: 'Notes',
     breadcrumbs: [{ label: 'Workspace', to: '/dashboard' }, { label: 'Notes' }],
   },
+  '/revisions': {
+    title: 'Revisions',
+    breadcrumbs: [{ label: 'Workspace', to: '/dashboard' }, { label: 'Revisions' }],
+  },
   '/settings': {
     title: 'Settings',
     breadcrumbs: [{ label: 'Workspace', to: '/dashboard' }, { label: 'Settings' }],
+  },
+  '/import-export': {
+    title: 'Import & Export',
+    breadcrumbs: [{ label: 'Workspace', to: '/dashboard' }, { label: 'Import & Export' }],
   },
 };

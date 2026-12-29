@@ -8,12 +8,17 @@ import {
   Link2,
   Pencil,
   Plus,
+  RotateCcw,
   Trash2,
   Unlink,
+  Upload,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { PageContainer } from '../components/layout/PageContainer';
+import { ExportMenuButton } from '../features/import-export/components/ExportMenuButton';
+import { ImportPlanDialog } from '../features/import-export/components/ImportPlanDialog';
+import { useCreateRevisionSchedule } from '../features/revisions/hooks/useRevisions';
 import {
   Badge,
   Breadcrumbs,
@@ -247,6 +252,7 @@ export function RoadmapDetailPage() {
   const linkTask = useLinkTaskToNode();
   const unlinkTask = useUnlinkTaskFromNode();
   const updateTask = useUpdateTask();
+  const createRevision = useCreateRevisionSchedule();
 
   const { folders, tags } = useTaskTaxonomy();
   const allTasksQuery = useTasksList({ page: 1, limit: 50, sortBy: 'createdAt', sortOrder: 'desc' });
@@ -259,8 +265,10 @@ export function RoadmapDetailPage() {
   const [defaultParentId, setDefaultParentId] = useState<string | null>(null);
   const [deletingNode, setDeletingNode] = useState<RoadmapNodeTree | null>(null);
   const [taskFormOpen, setTaskFormOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [taskToLinkId, setTaskToLinkId] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
+  const [revisionStatusMsg, setRevisionStatusMsg] = useState<string | null>(null);
 
   const tree = useMemo(() => nodesQuery.data ?? [], [nodesQuery.data]);
   const flatNodes = useMemo(() => flattenRoadmapTree(tree), [tree]);
@@ -390,7 +398,12 @@ export function RoadmapDetailPage() {
       title={roadmap.title}
       description={roadmap.description ?? 'Organize topics and track learning progress.'}
       actions={
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}>
+            <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Import</span>
+          </Button>
+          <ExportMenuButton dataType="roadmaps" />
           <Button variant="outline" size="sm" onClick={() => setRoadmapEditOpen(true)}>
             <Pencil className="h-3.5 w-3.5" />
             <span>Edit Roadmap</span>
@@ -564,6 +577,35 @@ export function RoadmapDetailPage() {
                           {selectedStats.completed}/{selectedStats.total} ({selectedStats.percentage}%)
                         </span>
                       </div>
+                    ) : null}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      loading={createRevision.isPending}
+                      onClick={() => {
+                        setRevisionStatusMsg(null);
+                        void createRevision
+                          .mutateAsync({ roadmapNodeId: selectedNode.id })
+                          .then(() => {
+                            setRevisionStatusMsg('Revision schedule started (Day 1).');
+                          })
+                          .catch((err) => {
+                            setRevisionStatusMsg(
+                              getErrorMessage(err, 'Could not schedule revision'),
+                            );
+                          });
+                      }}
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Schedule Revision</span>
+                    </Button>
+                    {revisionStatusMsg ? (
+                      <span className="text-xs font-medium text-indigo-600 dark:text-indigo-400">
+                        {revisionStatusMsg}
+                      </span>
                     ) : null}
                   </div>
 
@@ -750,6 +792,8 @@ export function RoadmapDetailPage() {
         confirmLabel="Delete"
         loading={deleteNode.isPending}
       />
+
+      <ImportPlanDialog open={importOpen} onClose={() => setImportOpen(false)} />
     </PageContainer>
   );
 }

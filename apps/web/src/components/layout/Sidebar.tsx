@@ -1,5 +1,6 @@
 import { APP_CONFIG } from '@pls/config';
 import { BookOpen, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
+import { useEffect } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { useAppUiStore } from '../../store/app-ui';
 import { useAuthStore } from '../../store/auth';
@@ -182,6 +183,17 @@ export function Sidebar() {
   const sidebarCollapsed = useAppUiStore((s) => s.sidebarCollapsed);
   const mobileNavOpen = useAppUiStore((s) => s.mobileNavOpen);
   const setMobileNavOpen = useAppUiStore((s) => s.setMobileNavOpen);
+
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMobileNavOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [mobileNavOpen, setMobileNavOpen]);
 
   return (
     <>

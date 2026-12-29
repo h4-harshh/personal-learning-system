@@ -1,5 +1,5 @@
-import type { Folder, Tag, Task } from '@pls/shared-types';
-import { Calendar as CalendarIcon, CheckCircle2, Circle, Clock, Plus } from 'lucide-react';
+import type { Folder, Revision, Tag, Task } from '@pls/shared-types';
+import { Calendar as CalendarIcon, CheckCircle2, Circle, Clock, Plus, Repeat, RotateCcw } from 'lucide-react';
 import { Badge, Button, EmptyState, cn } from '../../../components/ui';
 import {
   formatDayTitle,
@@ -33,10 +33,12 @@ export interface DayViewProps {
   timeZone: string;
   nowIso: string;
   tasks: Task[];
+  revisions?: Revision[];
   folders: Folder[];
   tags: Tag[];
   onCreateForDate: (dateKey: string) => void;
   onSelectTask: (task: Task) => void;
+  onSelectRevision?: (revision: Revision) => void;
   onToggleComplete: (task: Task) => void;
 }
 
@@ -46,10 +48,12 @@ export function DayView({
   timeZone,
   nowIso,
   tasks,
+  revisions = [],
   folders,
   tags,
   onCreateForDate,
   onSelectTask,
+  onSelectRevision,
   onToggleComplete,
 }: DayViewProps) {
   const folderMap = new Map(folders.map((f) => [f.id, f]));
@@ -88,7 +92,37 @@ export function DayView({
         </Button>
       </div>
 
-      {tasks.length === 0 ? (
+      {revisions.length > 0 ? (
+        <div className="space-y-2">
+          <p className="text-xs font-semibold uppercase tracking-wide text-violet-600 dark:text-violet-400">
+            Scheduled Revisions ({revisions.length})
+          </p>
+          {revisions.map((rev) => (
+            <button
+              key={rev.id}
+              type="button"
+              onClick={() => onSelectRevision?.(rev)}
+              data-testid={`calendar-revision-${rev.id}`}
+              className="flex w-full items-center justify-between gap-3 rounded-xl border border-violet-200 bg-violet-50/60 p-3 text-left transition-colors hover:border-violet-300 dark:border-violet-500/30 dark:bg-violet-500/10 dark:hover:border-violet-400/50 cursor-pointer"
+            >
+              <div className="flex min-w-0 items-center gap-2.5">
+                <RotateCcw className="h-4 w-4 shrink-0 text-violet-600 dark:text-violet-400" aria-hidden="true" />
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                    {rev.sourceTitle}
+                  </p>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                    Revision {rev.revisionNumber} of 5 • {formatTaskTimeOnly(rev.scheduledDate, timeZone)}
+                  </p>
+                </div>
+              </div>
+              <Badge variant="default">Review</Badge>
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      {tasks.length === 0 && revisions.length === 0 ? (
         <EmptyState
           icon={<CalendarIcon className="h-5 w-5" aria-hidden="true" />}
           title="No tasks scheduled for this day"
@@ -159,6 +193,17 @@ export function DayView({
                       <Badge variant={statusMeta.variant}>{statusMeta.label}</Badge>
                       <Badge variant={priorityMeta.variant}>{priorityMeta.label}</Badge>
                       {overdue ? <Badge variant="danger">Overdue</Badge> : null}
+                      {task.recurrence ? (
+                        <Badge variant="outline" className="text-[10px]">
+                          <Repeat className="h-2.5 w-2.5" aria-hidden="true" />
+                          <span>Repeats {task.recurrence.frequency}</span>
+                        </Badge>
+                      ) : null}
+                      {task.startDate ? (
+                        <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                          Starts {formatTaskTimeOnly(task.startDate, timeZone)}
+                        </span>
+                      ) : null}
                       {timeLabel ? (
                         <span className="inline-flex items-center gap-1 text-xs text-zinc-500 dark:text-zinc-400">
                           <Clock className="h-3 w-3" />

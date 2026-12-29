@@ -15,10 +15,11 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import rehypeHighlight from 'rehype-highlight';
 import remarkGfm from 'remark-gfm';
 import { PageContainer } from '../components/layout/PageContainer';
+import { ExportMenuButton } from '../features/import-export/components/ExportMenuButton';
 import {
   Badge,
   Button,
@@ -54,6 +55,8 @@ export function NotesPage() {
   const [folderFilter, setFolderFilter] = useState('');
   const [tagFilter, setTagFilter] = useState('');
   const [taskFilter, setTaskFilter] = useState('');
+  const [topicFilter, setTopicFilter] = useState('');
+  const [sortBy, setSortBy] = useState<'updatedAt' | 'alphabetical'>('updatedAt');
   const [page, setPage] = useState(1);
 
   const [createOpen, setCreateOpen] = useState(false);
@@ -69,8 +72,9 @@ export function NotesPage() {
       ...(folderFilter ? { folderId: folderFilter } : {}),
       ...(tagFilter ? { tagId: tagFilter } : {}),
       ...(taskFilter ? { taskId: taskFilter } : {}),
+      ...(topicFilter ? { roadmapNodeId: topicFilter } : {}),
     }),
-    [page, search, folderFilter, tagFilter, taskFilter],
+    [page, search, folderFilter, tagFilter, taskFilter, topicFilter],
   );
 
   const notesQuery = useNotesList(query);
@@ -80,22 +84,30 @@ export function NotesPage() {
   const roadmaps = useMemo(() => roadmapsQuery.data ?? [], [roadmapsQuery.data]);
   const roadmapTrees = useRoadmapsNodeTrees(roadmaps.map((r) => r.id));
 
-  const topicOptions = useMemo(() => {
+  const { topicOptions, nodeRoadmapMap } = useMemo(() => {
     const options: Array<{ value: string; label: string }> = [];
+    const rmMap = new Map<string, string>();
     roadmaps.forEach((rm, idx) => {
       const tree = roadmapTrees[idx]?.data;
       if (!tree) return;
       for (const { node, depth } of flattenRoadmapTree(tree)) {
+        rmMap.set(node.id, rm.id);
         options.push({
           value: node.id,
           label: `${rm.title} / ${'— '.repeat(depth)}${node.title}`,
         });
       }
     });
-    return options;
+    return { topicOptions: options, nodeRoadmapMap: rmMap };
   }, [roadmaps, roadmapTrees]);
 
-  const items = useMemo(() => notesQuery.data?.items ?? [], [notesQuery.data]);
+  const rawItems = useMemo(() => notesQuery.data?.items ?? [], [notesQuery.data]);
+  const items = useMemo(() => {
+    if (sortBy === 'alphabetical') {
+      return [...rawItems].sort((a, b) => a.title.localeCompare(b.title));
+    }
+    return rawItems;
+  }, [rawItems, sortBy]);
   const activeNoteId = noteId ?? items[0]?.id ?? null;
   const noteDetailQuery = useNoteDetail(activeNoteId);
 
@@ -170,8 +182,9 @@ export function NotesPage() {
       title="Notes"
       description="Write and organize Markdown notes linked to tasks and roadmap topics."
       actions={
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Badge variant="secondary">{totalNotes} notes</Badge>
+          <ExportMenuButton dataType="notes" />
           <Button onClick={() => setCreateOpen(true)}>
             <Plus className="h-4 w-4" aria-hidden="true" />
             <span>New Note</span>
@@ -233,6 +246,26 @@ export function NotesPage() {
                   value: t.id,
                   label: t.title,
                 })),
+              ]}
+            />
+
+            <Select
+              aria-label="Filter notes by topic"
+              value={topicFilter}
+              onChange={(e) => {
+                setTopicFilter(e.target.value);
+                setPage(1);
+              }}
+              options={[{ value: '', label: 'All roadmap topics' }, ...topicOptions]}
+            />
+
+            <Select
+              aria-label="Sort notes"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as 'updatedAt' | 'alphabetical')}
+              options={[
+                { value: 'updatedAt', label: 'Recently updated' },
+                { value: 'alphabetical', label: 'Alphabetical (A–Z)' },
               ]}
             />
           </div>
@@ -359,7 +392,17 @@ export function NotesPage() {
                       ) : autosave.status === 'dirty' ? (
                         <Badge variant="warning">Unsaved changes</Badge>
                       ) : autosave.status === 'error' ? (
-                        <Badge variant="danger">{autosave.errorMessage ?? 'Save error'}</Badge>
+                        <div className="flex items-center gap-1.5">
+                          <Badge variant="danger">{autosave.errorMessage ?? 'Save error'}</Badge>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => void autosave.flushSave()}
+                            aria-label="Retry save"
+                          >
+                            Retry
+                          </Button>
+                        </div>
                       ) : null}
 
                       <Button
@@ -506,6 +549,28 @@ export function NotesPage() {
                   <MarkdownEditor
                     value={autosave.content}
                     onChange={autosave.setContent}
+                    title={autosave.title}
+                    onTitleChange={autosave.setTitle}
+                    statusSlot={
+                      <>
+                        {autosave.status === 'saving' ? (
+                          <Badge variant="secondary">Saving...</Badge>
+                        ) : autosave.status === 'saved' ? (
+                          <Badge variant="success">Saved</Badge>
+                        ) : autosave.status === 'dirty' ? (
+                          <Badge variant="warning">Unsaved changes</Badge>
+                        ) : autosave.status === 'error' ? (
+                          <Badge variant="danger">{autosave.errorMessage ?? 'Save error'}</Badge>
+                        ) : null}
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => void autosave.flushSave()}
+                        >
+                          Save
+                        </Button>
+                      </>
+                    }
                   />
                 </>
               ) : (
@@ -547,18 +612,28 @@ export function NotesPage() {
 
                   <div className="flex flex-wrap items-center gap-1.5">
                     {activeNote.taskId ? (
-                      <Badge variant="outline">
+                      <Link
+                        to="/tasks"
+                        className="inline-flex items-center rounded-md border border-zinc-200 px-2 py-0.5 text-xs font-medium text-indigo-600 hover:bg-zinc-50 dark:border-zinc-700 dark:text-indigo-400 dark:hover:bg-zinc-800"
+                      >
                         Task:{' '}
                         {(tasksQuery.data?.items ?? []).find((t) => t.id === activeNote.taskId)
                           ?.title ?? activeNote.taskId}
-                      </Badge>
+                      </Link>
                     ) : null}
                     {activeNote.roadmapNodeId ? (
-                      <Badge variant="outline">
+                      <Link
+                        to={
+                          nodeRoadmapMap.get(activeNote.roadmapNodeId)
+                            ? `/roadmaps/${nodeRoadmapMap.get(activeNote.roadmapNodeId)}`
+                            : '/roadmaps'
+                        }
+                        className="inline-flex items-center rounded-md border border-zinc-200 px-2 py-0.5 text-xs font-medium text-indigo-600 hover:bg-zinc-50 dark:border-zinc-700 dark:text-indigo-400 dark:hover:bg-zinc-800"
+                      >
                         Topic:{' '}
                         {topicOptions.find((o) => o.value === activeNote.roadmapNodeId)?.label ??
                           activeNote.roadmapNodeId}
-                      </Badge>
+                      </Link>
                     ) : null}
                     {activeNote.folderIds.map((fid) => (
                       <Badge key={fid} variant="secondary">

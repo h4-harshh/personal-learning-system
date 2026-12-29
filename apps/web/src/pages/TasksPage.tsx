@@ -1,5 +1,5 @@
 import type { ListTasksQuery, Task, TaskPriority, TaskStatus } from '@pls/shared-types';
-import { CheckSquare, ChevronLeft, ChevronRight, Plus, Search } from 'lucide-react';
+import { CheckSquare, ChevronLeft, ChevronRight, Plus, Search, Upload } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { PageContainer } from '../components/layout/PageContainer';
 import {
@@ -13,6 +13,8 @@ import {
   Select,
   cn,
 } from '../components/ui';
+import { ExportMenuButton } from '../features/import-export/components/ExportMenuButton';
+import { ImportPlanDialog } from '../features/import-export/components/ImportPlanDialog';
 import { TaskNotesDialog } from '../features/notes/components/TaskNotesDialog';
 import { TaskDetailDialog } from '../features/tasks/components/TaskDetailDialog';
 import { TaskFormDialog } from '../features/tasks/components/TaskFormDialog';
@@ -51,6 +53,7 @@ export function TasksPage() {
   const [editingTask, setEditingTask] = useState<Task | null>(null);
   const [detailTask, setDetailTask] = useState<Task | null>(null);
   const [notesTask, setNotesTask] = useState<Task | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
   const [deletingTask, setDeletingTask] = useState<Task | null>(null);
   const [mutationError, setMutationError] = useState<string | null>(null);
 
@@ -153,8 +156,13 @@ export function TasksPage() {
       title="My Tasks"
       description="Organize, prioritize, and track your daily tasks."
       actions={
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Badge variant="secondary">{totalTasks} tasks</Badge>
+          <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}>
+            <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Import</span>
+          </Button>
+          <ExportMenuButton dataType="tasks" />
           <Button
             onClick={() => {
               setEditingTask(null);
@@ -433,6 +441,8 @@ export function TasksPage() {
         confirmLabel="Delete"
         loading={deleteTask.isPending}
       />
+
+      <ImportPlanDialog open={importOpen} onClose={() => setImportOpen(false)} />
     </PageContainer>
   );
 }

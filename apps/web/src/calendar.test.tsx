@@ -12,6 +12,7 @@ import {
 } from './features/calendar/utils/calendar-dates';
 import { apiClient } from './lib/api';
 import { CalendarPage } from './pages/CalendarPage';
+import { DashboardPage } from './pages/DashboardPage';
 import { useAuthStore } from './store/auth';
 
 function makeUser(timeZone = 'UTC'): User {
@@ -405,5 +406,82 @@ describe('Calendar & Scheduling (Milestone 4.7)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Previous day' }));
     expect((await screen.findAllByText('Sunday, December 27, 2026')).length).toBeGreaterThan(0);
+  });
+
+  it('supports folder/tag filters, clear filters, leap-year rendering, recurring/startDate display, and Dashboard calendar link', async () => {
+    const recurringTask: Task = {
+      ...todayTask,
+      id: 'task-rec',
+      title: 'Daily Standup',
+      startDate: '2024-02-15T08:30:00.000Z',
+      dueDate: '2024-02-15T14:00:00.000Z',
+      recurrence: { frequency: 'daily', interval: 1 },
+    };
+
+    const listSpy = vi.spyOn(apiClient, 'listTasks').mockResolvedValue({
+      success: true,
+      data: { items: [recurringTask], meta: { page: 1, limit: 100, total: 1, totalPages: 1 } },
+    });
+    vi.spyOn(apiClient, 'listRevisions').mockResolvedValue({
+      success: true,
+      data: { items: [], meta: { page: 1, limit: 5, total: 0, totalPages: 1 } },
+    });
+    vi.spyOn(apiClient, 'listRoadmaps').mockResolvedValue({ success: true, data: [] });
+    vi.spyOn(apiClient, 'listNotes').mockResolvedValue({
+      success: true,
+      data: { items: [], meta: { page: 1, limit: 5, total: 0, totalPages: 1 } },
+    });
+
+    // Leap-year date rendering (Feb 2024)
+    vi.setSystemTime(new Date('2024-02-15T12:00:00.000Z'));
+    renderCalendar();
+    expect(await screen.findByTestId('calendar-day-2024-02-29')).toBeInTheDocument();
+    expect(screen.getByText('February 2024')).toBeInTheDocument();
+
+    // Folder & tag filters + Clear filters preserve current month
+    fireEvent.change(screen.getByLabelText('Filter calendar by folder'), {
+      target: { value: 'folder-1' },
+    });
+    fireEvent.change(screen.getByLabelText('Filter calendar by tag'), {
+      target: { value: 'tag-1' },
+    });
+
+    await waitFor(() =>
+      expect(listSpy).toHaveBeenLastCalledWith(
+        expect.objectContaining({ folderId: 'folder-1', tagId: 'tag-1' }),
+      ),
+    );
+    expect(screen.getByText('February 2024')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    await waitFor(() =>
+      expect(listSpy).toHaveBeenLastCalledWith(
+        expect.not.objectContaining({ folderId: 'folder-1', tagId: 'tag-1' }),
+      ),
+    );
+
+    // Recurring task & startDate display in DayView
+    fireEvent.click(screen.getByRole('tab', { name: 'Day' }));
+    expect(await screen.findByText('Daily Standup')).toBeInTheDocument();
+    expect(screen.getByText('Repeats daily')).toBeInTheDocument();
+    expect(screen.getByText(/Starts 8:30 AM/)).toBeInTheDocument();
+
+    // Dashboard Upcoming Deadlines -> View calendar link
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={['/dashboard']}>
+          <Routes>
+            <Route path="/dashboard" element={<DashboardPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByRole('link', { name: 'View calendar' })).toHaveAttribute(
+      'href',
+      '/calendar',
+    );
   });
 });

@@ -33,7 +33,15 @@ export const userService = {
     userId: string,
     input: UpdatePreferencesInput,
   ): Promise<UserPreferences> {
-    const updated = await userRepository.updatePreferences(userId, input);
+    const normalizedInput: UpdatePreferencesInput = {
+      ...input,
+      ...(input.revisionIntervals !== undefined
+        ? { revisionIntervals: [...input.revisionIntervals].sort((a, b) => a - b) }
+        : {}),
+    };
+    const updated = await userRepository.updatePreferences(userId, normalizedInput, {
+      markRevisionIntervalsCustomized: input.revisionIntervals !== undefined,
+    });
     if (!updated) {
       throw new AppError(404, 'USER_NOT_FOUND', 'User not found');
     }

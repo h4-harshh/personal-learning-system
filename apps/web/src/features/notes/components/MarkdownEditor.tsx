@@ -13,11 +13,11 @@ import {
   Quote,
   Table,
 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import ReactMarkdown from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import remarkGfm from 'remark-gfm';
-import { Button, cn } from '../../../components/ui';
+import { Button, Input, cn } from '../../../components/ui';
 
 export type EditorViewMode = 'edit' | 'split' | 'preview';
 
@@ -25,16 +25,38 @@ export interface MarkdownEditorProps {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
+  title?: string;
+  onTitleChange?: (title: string) => void;
+  statusSlot?: ReactNode;
 }
 
 export function MarkdownEditor({
   value,
   onChange,
   placeholder = 'Write your note in Markdown...',
+  title,
+  onTitleChange,
+  statusSlot,
 }: MarkdownEditorProps) {
   const [mode, setMode] = useState<EditorViewMode>('split');
   const [fullscreen, setFullscreen] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  function handleToggleFullscreen() {
+    const el = textareaRef.current;
+    const selStart = el?.selectionStart ?? null;
+    const selEnd = el?.selectionEnd ?? null;
+    setFullscreen((prev) => !prev);
+    if (selStart !== null && selEnd !== null) {
+      requestAnimationFrame(() => {
+        const target = textareaRef.current;
+        if (target) {
+          target.focus();
+          target.setSelectionRange(selStart, selEnd);
+        }
+      });
+    }
+  }
 
   function insertSnippet(before: string, after = '', defaultText = '') {
     const el = textareaRef.current;
@@ -63,6 +85,23 @@ export function MarkdownEditor({
         fullscreen ? 'fixed inset-0 z-50 rounded-none' : 'min-h-[420px]',
       )}
     >
+      {/* Fullscreen title & save status header */}
+      {fullscreen && (onTitleChange || statusSlot) ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200/80 bg-white px-4 py-2.5 dark:border-zinc-800/80 dark:bg-zinc-950">
+          {onTitleChange ? (
+            <div className="min-w-0 flex-1">
+              <Input
+                aria-label="Fullscreen note title"
+                value={title ?? ''}
+                onChange={(e) => onTitleChange(e.target.value)}
+                className="font-semibold"
+              />
+            </div>
+          ) : null}
+          {statusSlot ? <div className="flex shrink-0 items-center gap-2">{statusSlot}</div> : null}
+        </div>
+      ) : null}
+
       {/* Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200/80 bg-zinc-50/70 px-3 py-2 dark:border-zinc-800/80 dark:bg-zinc-900/70">
         <div className="flex flex-wrap items-center gap-1">
@@ -198,7 +237,7 @@ export function MarkdownEditor({
           <Button
             variant="ghost"
             size="icon"
-            onClick={() => setFullscreen((prev) => !prev)}
+            onClick={handleToggleFullscreen}
             aria-label={fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
             className="h-7 w-7"
           >

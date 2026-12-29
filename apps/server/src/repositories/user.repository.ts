@@ -41,14 +41,33 @@ export const userRepository = {
     return UserModel.findByIdAndUpdate(id, { $set: update }, { new: true, runValidators: true }).exec();
   },
 
-  updatePreferences(id: string, input: UpdatePreferencesInput): Promise<UserDocument | null> {
+  updatePreferences(
+    id: string,
+    input: UpdatePreferencesInput,
+    options?: { markRevisionIntervalsCustomized?: boolean },
+  ): Promise<UserDocument | null> {
     const update: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(input)) {
       if (value !== undefined) {
         update[`preferences.${key}`] = value;
       }
     }
+    if (options?.markRevisionIntervalsCustomized) {
+      update['revisionIntervalsCustomized'] = true;
+    }
 
     return UserModel.findByIdAndUpdate(id, { $set: update }, { new: true, runValidators: true }).exec();
+  },
+
+  async migrateLegacyRevisionIntervals(id: string, nextIntervals: number[]): Promise<void> {
+    await UserModel.updateOne(
+      { _id: id, revisionIntervalsCustomized: { $ne: true } },
+      {
+        $set: {
+          'preferences.revisionIntervals': nextIntervals,
+          revisionIntervalsCustomized: false,
+        },
+      },
+    ).exec();
   },
 };

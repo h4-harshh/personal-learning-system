@@ -1,8 +1,9 @@
-import type { Task } from '@pls/shared-types';
+import type { Revision, Task } from '@pls/shared-types';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { Badge, cn } from '../../../components/ui';
 import { formatShortDayLabel } from '../utils/calendar-dates';
+import { CalendarRevisionPill } from './CalendarRevisionPill';
 import { CalendarTaskPill } from './CalendarTaskPill';
 
 export interface WeekViewProps {
@@ -11,10 +12,12 @@ export interface WeekViewProps {
   timeZone: string;
   nowIso: string;
   tasksByDate: Map<string, Task[]>;
+  revisionsByDate?: Map<string, Revision[]>;
   reschedulingTaskId: string | null;
   onOpenDayView: (dateKey: string) => void;
   onCreateForDate: (dateKey: string) => void;
   onSelectTask: (task: Task) => void;
+  onSelectRevision?: (revision: Revision) => void;
   onDragStartTask: (task: Task, e: React.DragEvent<HTMLButtonElement>) => void;
   onDragEndTask: () => void;
   onDropOnDate: (dateKey: string, e: React.DragEvent<HTMLElement>) => void;
@@ -26,10 +29,12 @@ export function WeekView({
   timeZone,
   nowIso,
   tasksByDate,
+  revisionsByDate = new Map<string, Revision[]>(),
   reschedulingTaskId,
   onOpenDayView,
   onCreateForDate,
   onSelectTask,
+  onSelectRevision,
   onDragStartTask,
   onDragEndTask,
   onDropOnDate,
@@ -42,6 +47,7 @@ export function WeekView({
         const { weekday, dayNum, monthShort } = formatShortDayLabel(dateKey);
         const isToday = dateKey === todayKey;
         const dayTasks = tasksByDate.get(dateKey) ?? [];
+        const dayRevisions = revisionsByDate.get(dateKey) ?? [];
         const completedCount = dayTasks.filter((t) => t.status === 'completed').length;
         const totalMinutes = dayTasks.reduce(
           (sum, t) => sum + (t.estimatedDurationMinutes ?? 0),
@@ -119,13 +125,23 @@ export function WeekView({
               ) : null}
             </div>
 
-            {/* Task list */}
-            {dayTasks.length === 0 ? (
+            {/* Task & revision list */}
+            {dayTasks.length === 0 && dayRevisions.length === 0 ? (
               <div className="flex flex-1 items-center justify-center py-4 text-center">
                 <span className="text-xs text-zinc-400 dark:text-zinc-500">No tasks</span>
               </div>
             ) : (
               <div className="flex-1 space-y-1.5">
+                {dayRevisions.map((rev) => (
+                  <CalendarRevisionPill
+                    key={rev.id}
+                    revision={rev}
+                    timeZone={timeZone}
+                    nowIso={nowIso}
+                    showTime
+                    onSelect={(r) => onSelectRevision?.(r)}
+                  />
+                ))}
                 {dayTasks.map((task) => (
                   <CalendarTaskPill
                     key={task.id}
