@@ -5,6 +5,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  FileText,
   Link2,
   Pencil,
   Plus,
@@ -13,7 +14,7 @@ import {
   Unlink,
   Upload,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { PageContainer } from '../components/layout/PageContainer';
 import { ExportMenuButton } from '../features/import-export/components/ExportMenuButton';
@@ -59,7 +60,15 @@ import { TaskFormDialog } from '../features/tasks/components/TaskFormDialog';
 import { useTaskTaxonomy, useTasksList, useUpdateTask } from '../features/tasks/hooks/useTasks';
 import { getErrorMessage } from '../lib/error';
 
-function TopicTreeItem({
+function formatMinutesLabel(minutes: number | null): string {
+  if (minutes === null || minutes === undefined) return '—';
+  if (minutes < 60) return `${minutes}m`;
+  const hrs = Math.floor(minutes / 60);
+  const mins = minutes % 60;
+  return mins > 0 ? `${hrs}h ${mins}m` : `${hrs}h`;
+}
+
+function TopicTableRows({
   node,
   depth,
   siblingsCount,
@@ -74,6 +83,7 @@ function TopicTreeItem({
   onAddSubtopic,
   onEdit,
   onDelete,
+  onScheduleRevision,
 }: {
   node: RoadmapNodeTree;
   depth: number;
@@ -89,48 +99,30 @@ function TopicTreeItem({
   onAddSubtopic: (parentId: string) => void;
   onEdit: (node: RoadmapNodeTree) => void;
   onDelete: (node: RoadmapNodeTree) => void;
+  onScheduleRevision: (node: RoadmapNodeTree) => void;
 }) {
   const hasChildren = node.children.length > 0;
   const isExpanded = expandedIds.has(node.id);
   const isSelected = selectedNodeId === node.id;
   const isCompleted = node.status === 'completed';
-  const subtreeStats = calculateNodeSubtreeProgress(node);
 
   return (
-    <div className="space-y-1">
-      <div
+    <Fragment>
+      <tr
         className={cn(
-          'flex flex-col gap-2 rounded-xl border px-3 py-2.5 transition-colors sm:flex-row sm:items-center sm:justify-between',
+          'border-t border-zinc-200/70 transition-colors dark:border-zinc-800/80',
           isSelected
-            ? 'border-indigo-500 bg-indigo-50/50 dark:border-indigo-400 dark:bg-indigo-500/10'
-            : 'border-zinc-200/80 bg-white hover:border-zinc-300 dark:border-zinc-800/80 dark:bg-zinc-900/70 dark:hover:border-zinc-700',
+            ? 'bg-indigo-50/60 dark:bg-indigo-500/10'
+            : 'hover:bg-zinc-50/80 dark:hover:bg-zinc-800/40',
         )}
-        style={{ marginLeft: `${Math.min(depth, 6) * 18}px` }}
       >
-        <div className="flex min-w-0 items-center gap-2">
-          {hasChildren ? (
-            <button
-              type="button"
-              onClick={() => onToggleExpand(node.id)}
-              aria-label={isExpanded ? `Collapse ${node.title}` : `Expand ${node.title}`}
-              className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800 cursor-pointer"
-            >
-              {isExpanded ? (
-                <ChevronDown className="h-4 w-4" />
-              ) : (
-                <ChevronRight className="h-4 w-4" />
-              )}
-            </button>
-          ) : (
-            <span className="h-6 w-6 shrink-0" aria-hidden="true" />
-          )}
-
+        <td className="w-10 px-3 py-2.5 align-middle">
           <button
             type="button"
             onClick={() => onToggleComplete(node)}
             aria-label={isCompleted ? `Mark ${node.title} incomplete` : `Mark ${node.title} complete`}
             className={cn(
-              'flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors cursor-pointer',
+              'flex h-4 w-4 items-center justify-center rounded border transition-colors cursor-pointer',
               isCompleted
                 ? 'border-emerald-600 bg-emerald-600 text-white dark:border-emerald-500 dark:bg-emerald-500'
                 : 'border-zinc-300 bg-white hover:border-indigo-500 dark:border-zinc-700 dark:bg-zinc-950',
@@ -138,86 +130,134 @@ function TopicTreeItem({
           >
             {isCompleted ? <Check className="h-3 w-3" aria-hidden="true" /> : null}
           </button>
+        </td>
 
-          <button
-            type="button"
-            onClick={() => onSelect(node.id)}
-            className={cn(
-              'truncate text-left text-sm font-medium cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-400',
-              isCompleted
-                ? 'text-zinc-400 line-through dark:text-zinc-500'
-                : 'text-zinc-900 dark:text-zinc-100',
-            )}
+        <td className="px-3 py-2.5 align-middle">
+          <div
+            className="flex items-center gap-2"
+            style={{ paddingLeft: `${Math.min(depth, 4) * 20}px` }}
           >
-            {node.title}
-          </button>
+            {hasChildren ? (
+              <button
+                type="button"
+                onClick={() => onToggleExpand(node.id)}
+                aria-label={isExpanded ? `Collapse ${node.title}` : `Expand ${node.title}`}
+                className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-zinc-500 hover:bg-zinc-200/70 dark:text-zinc-400 dark:hover:bg-zinc-800 cursor-pointer"
+              >
+                {isExpanded ? (
+                  <ChevronDown className="h-3.5 w-3.5" />
+                ) : (
+                  <ChevronRight className="h-3.5 w-3.5" />
+                )}
+              </button>
+            ) : null}
 
-          <Badge variant="outline" className="text-[10px] capitalize">
-            {node.type}
-          </Badge>
+            <button
+              type="button"
+              onClick={() => onSelect(node.id)}
+              className={cn(
+                'text-left text-sm font-medium cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-400',
+                isCompleted
+                  ? 'text-zinc-400 line-through dark:text-zinc-500'
+                  : 'text-zinc-900 dark:text-zinc-100',
+              )}
+            >
+              {node.title}
+            </button>
 
-          {hasChildren ? (
-            <Badge variant="secondary" className="text-[10px]">
-              {subtreeStats.completed}/{subtreeStats.total}
+            <Badge
+              variant={node.type === 'topic' ? 'secondary' : 'outline'}
+              className="shrink-0 text-[10px] capitalize"
+            >
+              {node.type}
             </Badge>
-          ) : null}
-        </div>
+          </div>
+        </td>
 
-        <div className="flex shrink-0 items-center gap-1 pl-8 sm:pl-0">
-          <Button
-            variant="ghost"
-            size="icon"
-            disabled={siblingIndex <= 0}
-            onClick={() => onMoveUp(node)}
-            aria-label={`Move ${node.title} up`}
-            className="h-7 w-7"
-          >
-            <ArrowUp className="h-3.5 w-3.5" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            disabled={siblingIndex >= siblingsCount - 1}
-            onClick={() => onMoveDown(node)}
-            aria-label={`Move ${node.title} down`}
-            className="h-7 w-7"
-          >
-            <ArrowDown className="h-3.5 w-3.5" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => onAddSubtopic(node.id)}
-            aria-label={`Add subtopic to ${node.title}`}
-            className="h-7 w-7"
-          >
-            <Plus className="h-3.5 w-3.5" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => onEdit(node)}
-            aria-label={`Edit ${node.title}`}
-            className="h-7 w-7"
-          >
-            <Pencil className="h-3.5 w-3.5" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => onDelete(node)}
-            aria-label={`Delete ${node.title}`}
-            className="h-7 w-7 text-zinc-500 hover:text-red-600 dark:hover:text-red-400"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </Button>
-        </div>
-      </div>
+        <td className="hidden w-20 px-3 py-2.5 text-center text-xs text-zinc-500 dark:text-zinc-400 sm:table-cell">
+          {formatMinutesLabel(node.estimatedDurationMinutes)}
+        </td>
 
-      {hasChildren && isExpanded ? (
-        <div className="space-y-1">
-          {node.children.map((child, idx) => (
-            <TopicTreeItem
+        <td className="hidden w-16 px-2 py-2.5 text-center md:table-cell">
+          <Link
+            to="/notes"
+            aria-label={`Notes for ${node.title}`}
+            title="Open Notes"
+            className="inline-flex h-7 w-7 items-center justify-center rounded text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+          >
+            <FileText className="h-3.5 w-3.5" />
+          </Link>
+        </td>
+
+        <td className="hidden w-16 px-2 py-2.5 text-center md:table-cell">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => onScheduleRevision(node)}
+            aria-label={`Schedule revision for ${node.title}`}
+            title="Schedule Revision"
+            className="h-7 w-7 text-zinc-500 hover:text-violet-600 dark:text-zinc-400 dark:hover:text-violet-400"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+          </Button>
+        </td>
+
+        <td className="w-40 px-3 py-2.5 text-right align-middle">
+          <div className="inline-flex items-center justify-end gap-0.5">
+            <Button
+              variant="ghost"
+              size="icon"
+              disabled={siblingIndex <= 0}
+              onClick={() => onMoveUp(node)}
+              aria-label={`Move ${node.title} up`}
+              className="h-7 w-7"
+            >
+              <ArrowUp className="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              disabled={siblingIndex >= siblingsCount - 1}
+              onClick={() => onMoveDown(node)}
+              aria-label={`Move ${node.title} down`}
+              className="h-7 w-7"
+            >
+              <ArrowDown className="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => onAddSubtopic(node.id)}
+              aria-label={`Add subtopic to ${node.title}`}
+              className="h-7 w-7"
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => onEdit(node)}
+              aria-label={`Edit ${node.title}`}
+              className="h-7 w-7"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => onDelete(node)}
+              aria-label={`Delete ${node.title}`}
+              className="h-7 w-7 text-zinc-500 hover:text-red-600 dark:hover:text-red-400"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+        </td>
+      </tr>
+
+      {hasChildren && isExpanded
+        ? node.children.map((child, idx) => (
+            <TopicTableRows
               key={child.id}
               node={child}
               depth={depth + 1}
@@ -233,9 +273,219 @@ function TopicTreeItem({
               onAddSubtopic={onAddSubtopic}
               onEdit={onEdit}
               onDelete={onDelete}
+              onScheduleRevision={onScheduleRevision}
             />
-          ))}
+          ))
+        : null}
+    </Fragment>
+  );
+}
+
+function SectionAccordionCard({
+  section,
+  siblingsCount,
+  siblingIndex,
+  selectedNodeId,
+  expandedIds,
+  onSelect,
+  onToggleExpand,
+  onToggleComplete,
+  onMoveUp,
+  onMoveDown,
+  onAddSubtopic,
+  onEdit,
+  onDelete,
+  onScheduleRevision,
+}: {
+  section: RoadmapNodeTree;
+  siblingsCount: number;
+  siblingIndex: number;
+  selectedNodeId: string | null;
+  expandedIds: Set<string>;
+  onSelect: (id: string) => void;
+  onToggleExpand: (id: string) => void;
+  onToggleComplete: (node: RoadmapNodeTree) => void;
+  onMoveUp: (node: RoadmapNodeTree) => void;
+  onMoveDown: (node: RoadmapNodeTree) => void;
+  onAddSubtopic: (parentId: string) => void;
+  onEdit: (node: RoadmapNodeTree) => void;
+  onDelete: (node: RoadmapNodeTree) => void;
+  onScheduleRevision: (node: RoadmapNodeTree) => void;
+}) {
+  const isExpanded = expandedIds.has(section.id);
+  const isSelected = selectedNodeId === section.id;
+  const isCompleted = section.status === 'completed';
+  const stats = calculateNodeSubtreeProgress(section);
+
+  return (
+    <div
+      className={cn(
+        'overflow-hidden rounded-xl border bg-white dark:bg-zinc-900/70',
+        isSelected
+          ? 'border-indigo-500/80 dark:border-indigo-400/70'
+          : 'border-zinc-200/80 dark:border-zinc-800/80',
+      )}
+    >
+      {/* Section Header */}
+      <div className="flex flex-col gap-3 bg-zinc-50/70 px-4 py-3 dark:bg-zinc-900 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => onToggleComplete(section)}
+            aria-label={
+              isCompleted ? `Mark ${section.title} incomplete` : `Mark ${section.title} complete`
+            }
+            className={cn(
+              'flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors cursor-pointer',
+              isCompleted
+                ? 'border-emerald-600 bg-emerald-600 text-white dark:border-emerald-500 dark:bg-emerald-500'
+                : 'border-zinc-300 bg-white hover:border-indigo-500 dark:border-zinc-700 dark:bg-zinc-950',
+            )}
+          >
+            {isCompleted ? <Check className="h-3 w-3" aria-hidden="true" /> : null}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onSelect(section.id)}
+            className={cn(
+              'truncate text-left text-base font-semibold cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-400',
+              isCompleted
+                ? 'text-zinc-400 line-through dark:text-zinc-500'
+                : 'text-zinc-900 dark:text-zinc-100',
+            )}
+          >
+            {section.title}
+          </button>
+
+          <Badge variant="outline" className="shrink-0 text-[10px] capitalize">
+            {section.type}
+          </Badge>
         </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-end">
+          {/* Progress bar + count */}
+          <div className="flex items-center gap-2.5">
+            <div className="h-1.5 w-28 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800 sm:w-36">
+              <div
+                className="h-full rounded-full bg-emerald-500 transition-all"
+                style={{ width: `${stats.percentage}%` }}
+              />
+            </div>
+            <span className="text-xs font-medium tabular-nums text-zinc-600 dark:text-zinc-300">
+              {stats.completed} / {stats.total}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-0.5">
+            <Button
+              variant="ghost"
+              size="icon"
+              disabled={siblingIndex <= 0}
+              onClick={() => onMoveUp(section)}
+              aria-label={`Move ${section.title} up`}
+              className="h-7 w-7"
+            >
+              <ArrowUp className="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              disabled={siblingIndex >= siblingsCount - 1}
+              onClick={() => onMoveDown(section)}
+              aria-label={`Move ${section.title} down`}
+              className="h-7 w-7"
+            >
+              <ArrowDown className="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => onAddSubtopic(section.id)}
+              aria-label={`Add subtopic to ${section.title}`}
+              className="h-7 w-7"
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => onEdit(section)}
+              aria-label={`Edit ${section.title}`}
+              className="h-7 w-7"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => onDelete(section)}
+              aria-label={`Delete ${section.title}`}
+              className="h-7 w-7 text-zinc-500 hover:text-red-600 dark:hover:text-red-400"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => onToggleExpand(section.id)}
+              aria-label={isExpanded ? `Collapse ${section.title}` : `Expand ${section.title}`}
+              className="h-7 w-7"
+            >
+              {isExpanded ? (
+                <ChevronDown className="h-4 w-4" />
+              ) : (
+                <ChevronRight className="h-4 w-4" />
+              )}
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      {/* Section Table */}
+      {isExpanded ? (
+        section.children.length === 0 ? (
+          <div className="border-t border-zinc-200/70 px-4 py-3 text-xs text-zinc-500 dark:border-zinc-800/80 dark:text-zinc-400">
+            No topics in this section yet. Click <strong>+</strong> to add one.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left">
+              <thead>
+                <tr className="border-t border-zinc-200/70 bg-zinc-50/40 text-[11px] font-medium uppercase tracking-wider text-zinc-500 dark:border-zinc-800/80 dark:bg-zinc-950/30 dark:text-zinc-400">
+                  <th className="w-10 px-3 py-2">Done</th>
+                  <th className="px-3 py-2">Topic / Subtopic</th>
+                  <th className="hidden w-20 px-3 py-2 text-center sm:table-cell">Est.</th>
+                  <th className="hidden w-16 px-2 py-2 text-center md:table-cell">Notes</th>
+                  <th className="hidden w-16 px-2 py-2 text-center md:table-cell">Revise</th>
+                  <th className="w-40 px-3 py-2 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {section.children.map((child, idx) => (
+                  <TopicTableRows
+                    key={child.id}
+                    node={child}
+                    depth={0}
+                    siblingsCount={section.children.length}
+                    siblingIndex={idx}
+                    selectedNodeId={selectedNodeId}
+                    expandedIds={expandedIds}
+                    onSelect={onSelect}
+                    onToggleExpand={onToggleExpand}
+                    onToggleComplete={onToggleComplete}
+                    onMoveUp={onMoveUp}
+                    onMoveDown={onMoveDown}
+                    onAddSubtopic={onAddSubtopic}
+                    onEdit={onEdit}
+                    onDelete={onDelete}
+                    onScheduleRevision={onScheduleRevision}
+                  />
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )
       ) : null}
     </div>
   );
@@ -466,9 +716,9 @@ export function RoadmapDetailPage() {
           </div>
         ) : null}
 
-        {/* Tree + Detail Split */}
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <div className="space-y-2 lg:col-span-7">
+        {/* Full-width Section Tables + Selected Topic Detail Below */}
+        <div className="space-y-6">
+          <div className="space-y-3">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
               Topics
             </h3>
@@ -496,12 +746,11 @@ export function RoadmapDetailPage() {
                 }
               />
             ) : (
-              <div className="space-y-1.5">
-                {tree.map((node, idx) => (
-                  <TopicTreeItem
-                    key={node.id}
-                    node={node}
-                    depth={0}
+              <div className="space-y-3">
+                {tree.map((section, idx) => (
+                  <SectionAccordionCard
+                    key={section.id}
+                    section={section}
                     siblingsCount={tree.length}
                     siblingIndex={idx}
                     selectedNodeId={activeSelectedId}
@@ -522,6 +771,20 @@ export function RoadmapDetailPage() {
                       setNodeFormOpen(true);
                     }}
                     onDelete={(n) => setDeletingNode(n)}
+                    onScheduleRevision={(n) => {
+                      setSelectedNodeId(n.id);
+                      setRevisionStatusMsg(null);
+                      void createRevision
+                        .mutateAsync({ roadmapNodeId: n.id })
+                        .then(() => {
+                          setRevisionStatusMsg(`Revision schedule started for "${n.title}".`);
+                        })
+                        .catch((err) => {
+                          setRevisionStatusMsg(
+                            getErrorMessage(err, 'Could not schedule revision'),
+                          );
+                        });
+                    }}
                   />
                 ))}
               </div>
@@ -529,7 +792,7 @@ export function RoadmapDetailPage() {
           </div>
 
           {/* Topic Detail Panel */}
-          <div className="lg:col-span-5">
+          <div>
             {selectedNode ? (
               <Card>
                 <CardHeader>
