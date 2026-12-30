@@ -6,7 +6,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://pls-server.onrender.com/api/:path*"
+      "destination": "https://pls-server-ffmx.onrender.com/api/:path*"
     },
     {
       "source": "/((?!api/).*)",
