@@ -8,13 +8,26 @@
     "userInterfaceStyle": "automatic",
     "android": {
       "package": "com.pls.mobile",
+      "permissions": [
+        "POST_NOTIFICATIONS"
+      ],
       "adaptiveIcon": {
         "backgroundColor": "#0f172a"
       }
     },
     "plugins": [
       "expo-router",
-      "expo-status-bar"
+      "expo-status-bar",
+      "expo-secure-store",
+      "expo-sqlite",
+      "@react-native-community/datetimepicker",
+      [
+        "expo-notifications",
+        {
+          "color": "#4f46e5",
+          "defaultChannel": "revision-reminders"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
