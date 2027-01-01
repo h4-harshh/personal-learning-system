@@ -137,7 +137,8 @@ async function executeQueueItem(
     if (row.entity_type === 'task') {
       const created = (await client.createTask(payload as unknown as CreateTaskRequest)).data;
       await saveIdMapping(db, userId, 'task', row.entity_id, created.id);
-      await db.runAsync('DELETE FROM cached_entities WHERE entity_type = ? AND id = ?;', [
+      await db.runAsync('DELETE FROM cached_entities WHERE user_id = ? AND entity_type = ? AND id = ?;', [
+        userId,
         'task',
         row.entity_id,
       ]);
@@ -147,7 +148,8 @@ async function executeQueueItem(
     if (row.entity_type === 'note') {
       const created = (await client.createNote(payload as unknown as CreateNoteRequest)).data;
       await saveIdMapping(db, userId, 'note', row.entity_id, created.id);
-      await db.runAsync('DELETE FROM cached_entities WHERE entity_type = ? AND id = ?;', [
+      await db.runAsync('DELETE FROM cached_entities WHERE user_id = ? AND entity_type = ? AND id = ?;', [
+        userId,
         'note',
         row.entity_id,
       ]);
@@ -157,7 +159,8 @@ async function executeQueueItem(
     if (row.entity_type === 'folder') {
       const created = (await client.createFolder(payload as unknown as CreateFolderRequest)).data;
       await saveIdMapping(db, userId, 'folder', row.entity_id, created.id);
-      await db.runAsync('DELETE FROM cached_entities WHERE entity_type = ? AND id = ?;', [
+      await db.runAsync('DELETE FROM cached_entities WHERE user_id = ? AND entity_type = ? AND id = ?;', [
+        userId,
         'folder',
         row.entity_id,
       ]);
@@ -167,7 +170,8 @@ async function executeQueueItem(
     if (row.entity_type === 'tag') {
       const created = (await client.createTag(payload as unknown as CreateTagRequest)).data;
       await saveIdMapping(db, userId, 'tag', row.entity_id, created.id);
-      await db.runAsync('DELETE FROM cached_entities WHERE entity_type = ? AND id = ?;', [
+      await db.runAsync('DELETE FROM cached_entities WHERE user_id = ? AND entity_type = ? AND id = ?;', [
+        userId,
         'tag',
         row.entity_id,
       ]);
@@ -197,8 +201,8 @@ async function executeQueueItem(
           ],
         );
         await db.runAsync(
-          `UPDATE cached_entities SET sync_status = 'conflict' WHERE entity_type = ? AND id = ?;`,
-          [row.entity_type, row.entity_id],
+          `UPDATE cached_entities SET sync_status = 'conflict' WHERE user_id = ? AND entity_type = ? AND id = ?;`,
+          [userId, row.entity_type, row.entity_id],
         );
         return 'conflict';
       }
@@ -342,8 +346,8 @@ export async function processSyncQueue(params: {
 
       if (exhausted) {
         await db.runAsync(
-          `UPDATE cached_entities SET sync_status = 'failed' WHERE entity_type = ? AND id = ?;`,
-          [item.entity_type, item.entity_id],
+          `UPDATE cached_entities SET sync_status = 'failed' WHERE user_id = ? AND entity_type = ? AND id = ?;`,
+          [userId, item.entity_type, item.entity_id],
         );
         result.failed++;
       }
@@ -387,7 +391,8 @@ export async function discardFailedQueueItem(
 ): Promise<void> {
   await db.runAsync('DELETE FROM sync_queue WHERE id = ?;', [queueItem.id]);
   if (queueItem.operation === 'create') {
-    await db.runAsync('DELETE FROM cached_entities WHERE entity_type = ? AND id = ?;', [
+    await db.runAsync('DELETE FROM cached_entities WHERE user_id = ? AND entity_type = ? AND id = ?;', [
+      userId,
       queueItem.entity_type,
       queueItem.entity_id,
     ]);

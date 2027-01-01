@@ -9,10 +9,46 @@ export interface DayBoundaries {
   nowIso: string;
 }
 
+function getZonedDateTimeUtcMs(date: Date, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  }).formatToParts(date);
+
+  const get = (type: Intl.DateTimeFormatPartTypes, fallback: number) => {
+    const val = parts.find((p) => p.type === type)?.value;
+    const num = val !== undefined ? Number(val) : NaN;
+    return Number.isFinite(num) ? num : fallback;
+  };
+
+  const year = get('year', date.getUTCFullYear());
+  const month = get('month', date.getUTCMonth() + 1);
+  const day = get('day', date.getUTCDate());
+  const hourRaw = get('hour', date.getUTCHours());
+  const hour = hourRaw === 24 ? 0 : hourRaw;
+  const minute = get('minute', date.getUTCMinutes());
+  const second = get('second', date.getUTCSeconds());
+
+  return Date.UTC(year, month - 1, day, hour, minute, second, 0);
+}
+
 function getTimeZoneOffsetMs(date: Date, timeZone: string): number {
-  const utcStr = date.toLocaleString('en-US', { timeZone: 'UTC' });
-  const tzStr = date.toLocaleString('en-US', { timeZone });
-  return new Date(tzStr).getTime() - new Date(utcStr).getTime();
+  const utcSecondsMs = Date.UTC(
+    date.getUTCFullYear(),
+    date.getUTCMonth(),
+    date.getUTCDate(),
+    date.getUTCHours(),
+    date.getUTCMinutes(),
+    date.getUTCSeconds(),
+    0,
+  );
+  return getZonedDateTimeUtcMs(date, timeZone) - utcSecondsMs;
 }
 
 function getCalendarPartsInTimeZone(

@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useQueryClient } from '@tanstack/react-query';
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -14,13 +15,14 @@ import { useFoldersList, useFolderTree } from '../../src/features/folders/hooks/
 import { useTagsList } from '../../src/features/tags/hooks/useTags';
 import { TaskCard } from '../../src/features/tasks/components/TaskCard';
 import { TaskFormModal } from '../../src/features/tasks/components/TaskFormModal';
-import { useTasksList, useUpdateTask } from '../../src/features/tasks/hooks/useTasks';
+import { taskKeys, useTasksList, useUpdateTask } from '../../src/features/tasks/hooks/useTasks';
 import { useAuthStore } from '../../src/store/auth';
 import { useMobileTheme } from '../../src/theme/colors';
 import { getDayBoundaries } from '../../src/utils/date-boundaries';
 
 export default function DashboardScreen() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const user = useAuthStore((s) => s.user);
   const { palette } = useMobileTheme();
   const timeZone = user?.preferences.timezone || 'UTC';
@@ -79,24 +81,8 @@ export default function DashboardScreen() {
   );
 
   const refetchAll = useCallback(() => {
-    void Promise.all([
-      todoCountQuery.refetch(),
-      inProgressCountQuery.refetch(),
-      completedCountQuery.refetch(),
-      todayTasksQuery.refetch(),
-      upcomingTasksQuery.refetch(),
-      overdueTodoQuery.refetch(),
-      overdueInProgressQuery.refetch(),
-    ]);
-  }, [
-    todoCountQuery,
-    inProgressCountQuery,
-    completedCountQuery,
-    todayTasksQuery,
-    upcomingTasksQuery,
-    overdueTodoQuery,
-    overdueInProgressQuery,
-  ]);
+    void queryClient.refetchQueries({ queryKey: taskKeys.all, type: 'active' });
+  }, [queryClient]);
 
   useFocusEffect(
     useCallback(() => {

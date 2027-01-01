@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, Switch, Text, View } from 'react-native';
 import {
   Card,
+  ConfirmationDialog,
   ErrorMessage,
   PrimaryButton,
   ScreenContainer,
@@ -33,9 +34,13 @@ export default function SettingsTabScreen() {
   const updatePreferences = useUpdatePreferences();
   const isOnline = useSyncStore((s) => s.isOnline);
   const pendingCount = useSyncStore((s) => s.pendingCount);
+  const failedCount = useSyncStore((s) => s.failedCount);
+  const conflictCount = useSyncStore((s) => s.conflictCount);
   const lastSyncedAt = useSyncStore((s) => s.lastSyncedAt);
+  const unsyncedCount = pendingCount + failedCount + conflictCount;
 
   const [loggingOut, setLoggingOut] = useState(false);
+  const [confirmLogoutOpen, setConfirmLogoutOpen] = useState(false);
   const [intervalsText, setIntervalsText] = useState(
     (user?.preferences.revisionIntervals ?? DEFAULT_REVISION_SCHEDULE_INTERVALS).join(', '),
   );
@@ -97,7 +102,8 @@ export default function SettingsTabScreen() {
     setPermissionState(status);
   }
 
-  async function handleLogout() {
+  async function performLogout() {
+    setConfirmLogoutOpen(false);
     setLoggingOut(true);
     try {
       await cancelAllManagedRevisionNotifications();
@@ -113,6 +119,14 @@ export default function SettingsTabScreen() {
     } finally {
       setLoggingOut(false);
     }
+  }
+
+  function handleLogoutPress() {
+    if (unsyncedCount > 0) {
+      setConfirmLogoutOpen(true);
+      return;
+    }
+    void performLogout();
   }
 
   return (
@@ -256,7 +270,17 @@ export default function SettingsTabScreen() {
         danger
         loading={loggingOut}
         disabled={loggingOut}
-        onPress={() => void handleLogout()}
+        onPress={handleLogoutPress}
+      />
+
+      <ConfirmationDialog
+        visible={confirmLogoutOpen}
+        title="Unsynced Offline Changes"
+        description={`You have ${unsyncedCount} unsynced offline change${unsyncedCount === 1 ? '' : 's'}. Signing out now will permanently discard them.`}
+        confirmLabel="Sign Out & Discard"
+        loading={loggingOut}
+        onCancel={() => setConfirmLogoutOpen(false)}
+        onConfirm={() => void performLogout()}
       />
     </ScreenContainer>
   );

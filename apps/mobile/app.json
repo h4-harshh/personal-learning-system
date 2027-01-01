@@ -8,6 +8,7 @@
     "userInterfaceStyle": "automatic",
     "android": {
       "package": "com.pls.mobile",
+      "versionCode": 1,
       "permissions": [
         "POST_NOTIFICATIONS"
       ],
@@ -31,6 +32,17 @@
     ],
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "ffc3cffc-978b-4922-81ea-ab3dc3640171"
+      }
+    },
+    "owner": "harshverse4"
   }
 }

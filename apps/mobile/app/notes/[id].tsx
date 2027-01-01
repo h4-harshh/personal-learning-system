@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { BackHandler, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   AppHeader,
   Card,
@@ -36,10 +36,18 @@ export default function NoteEditorScreen() {
   const autosave = useNoteAutosave(noteQuery.data ?? null);
   const [mode, setMode] = useState<'edit' | 'preview'>('edit');
 
-  async function handleBack() {
+  const handleBack = useCallback(async () => {
     await autosave.flushPendingSave();
     router.back();
-  }
+  }, [autosave, router]);
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      void handleBack();
+      return true;
+    });
+    return () => sub.remove();
+  }, [handleBack]);
 
   if (noteQuery.isLoading) {
     return (

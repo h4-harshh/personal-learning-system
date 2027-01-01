@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { ApiClientError, type ApiClient } from '@pls/api-client';
 import type { Folder, Note, Task } from '@pls/shared-types';
@@ -428,5 +430,16 @@ describe('M5.5 Offline SQLite Schema, Reads, Writes & Sync Engine', () => {
     });
     expect(rForce.succeeded).toBe(1);
     expect(conflictClient.updateTask).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps Dashboard useFocusEffect refetch callback free of unstable query result dependencies', () => {
+    const dashboardSource = readFileSync(
+      resolve(__dirname, '../app/(tabs)/index.tsx'),
+      'utf8',
+    );
+    expect(dashboardSource).toContain('queryClient.refetchQueries');
+    expect(dashboardSource).toMatch(
+      /const refetchAll = useCallback\([\s\S]*?\[queryClient\]\)/,
+    );
   });
 });
