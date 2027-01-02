@@ -10,11 +10,21 @@ import {
   ErrorMessage,
   LoadingIndicator,
   PrimaryButton,
+  PriorityBadge,
   ScreenContainer,
   SecondaryButton,
 } from '../../../src/components/ui';
 import { useFolderTree } from '../../../src/features/folders/hooks/useFolders';
 import { useNotesList } from '../../../src/features/notes/hooks/useNotes';
+import { useRevisionNotificationSync } from '../../../src/features/notifications/useRevisionNotificationSync';
+import { useSyncStore } from '../../../src/features/offline/store/sync-store';
+import { ScheduleTopicRevisionModal } from '../../../src/features/revisions/components/ScheduleTopicRevisionModal';
+import { useRevisionsList } from '../../../src/features/revisions/hooks/useRevisions';
+import {
+  getRevisionTimingState,
+  getRevisionTotalSteps,
+  hasActiveTopicRevision,
+} from '../../../src/features/revisions/utils/revision-helpers';
 import {
   useLinkTaskToNode,
   useRoadmapNodesTree,
@@ -25,7 +35,10 @@ import {
 import { useTagsList } from '../../../src/features/tags/hooks/useTags';
 import { TaskFormModal } from '../../../src/features/tasks/components/TaskFormModal';
 import { useTasksList } from '../../../src/features/tasks/hooks/useTasks';
+import { useAuthStore } from '../../../src/store/auth';
 import { useMobileTheme } from '../../../src/theme/colors';
+import { resolveSafeTimeZone } from '../../../src/utils/calendar-dates';
+import { formatDueDate } from '../../../src/utils/date-boundaries';
 import {
   calculateNodeSubtreeProgress,
   flattenRoadmapTree,
@@ -46,10 +59,24 @@ export default function TopicDetailScreen() {
   }>();
   const router = useRouter();
   const { palette } = useMobileTheme();
+  const user = useAuthStore((s) => s.user);
+  const timeZone = resolveSafeTimeZone(user?.preferences.timezone);
+  const isOnline = useSyncStore((s) => s.isOnline);
 
   const treeQuery = useRoadmapNodesTree(roadmapId);
   const nodeTasksQuery = useRoadmapNodeTasks(nodeId);
   const nodeNotesQuery = useNotesList({ roadmapNodeId: nodeId, limit: 20 });
+  const topicRevisionsQuery = useRevisionsList(
+    {
+      roadmapNodeId: nodeId,
+      page: 1,
+      limit: 20,
+      sortBy: 'scheduledDate',
+      sortOrder: 'asc',
+    },
+    { enabled: nodeId.length > 0 },
+  );
+  useRevisionNotificationSync(topicRevisionsQuery.data?.items);
   const allTasksQuery = useTasksList({ page: 1, limit: 50, sortBy: 'createdAt', sortOrder: 'desc' });
   const folderTreeQuery = useFolderTree();
   const tagsQuery = useTagsList();
@@ -59,6 +86,8 @@ export default function TopicDetailScreen() {
   const unlinkTask = useUnlinkTaskFromNode();
 
   const [taskModalOpen, setTaskModalOpen] = useState(false);
+  const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
+  const [revisionBanner, setRevisionBanner] = useState<string | null>(null);
 
   const tree = useMemo(() => treeQuery.data ?? [], [treeQuery.data]);
   const node = useMemo(
@@ -72,6 +101,15 @@ export default function TopicDetailScreen() {
   const stats = useMemo(
     () => (node ? calculateNodeSubtreeProgress(node) : null),
     [node],
+  );
+
+  const topicRevisions = useMemo(
+    () => topicRevisionsQuery.data?.items ?? [],
+    [topicRevisionsQuery.data],
+  );
+  const hasActiveRevision = useMemo(
+    () => hasActiveTopicRevision(topicRevisions, nodeId),
+    [topicRevisions, nodeId],
   );
 
   const linkedTasks = useMemo(() => nodeTasksQuery.data ?? [], [nodeTasksQuery.data]);
@@ -154,6 +192,104 @@ export default function TopicDetailScreen() {
               {node.description}
             </Text>
           ) : null}
+        </Card>
+
+        {/* Revisions */}
+        <Card>
+          <View style={styles.cardHeader}>
+            <Text style={[styles.sectionTitle, { color: palette.text }]}>
+              Revisions ({topicRevisions.length})
+            </Text>
+            <PrimaryButton
+              label={hasActiveRevision ? 'Scheduled' : 'Schedule Revision'}
+              onPress={() => {
+                setRevisionBanner(null);
+                setScheduleModalOpen(true);
+              }}
+              style={styles.smallBtn}
+            />
+          </View>
+
+          {revisionBanner ? (
+            <View
+              style={[
+                styles.successBanner,
+                { borderColor: palette.primary, backgroundColor: palette.surfaceMuted },
+              ]}
+            >
+              <Text style={{ color: palette.primary, fontSize: 12, fontWeight: '600', flex: 1 }}>
+                {revisionBanner}
+              </Text>
+              <Pressable onPress={() => router.push('/revisions' as Href)}>
+                <Text style={{ color: palette.primary, fontSize: 12, fontWeight: '700' }}>
+                  View
+                </Text>
+              </Pressable>
+            </View>
+          ) : null}
+
+          {topicRevisionsQuery.isLoading ? (
+            <LoadingIndicator label="Loading revisions..." />
+          ) : topicRevisionsQuery.isError ? (
+            <ErrorMessage
+              message="Unable to load topic revisions."
+              onRetry={() => void topicRevisionsQuery.refetch()}
+            />
+          ) : topicRevisions.length === 0 ? (
+            <Text style={{ color: palette.textMuted, fontSize: 13 }}>
+              No revisions scheduled for this topic yet.
+            </Text>
+          ) : (
+            <View style={styles.list}>
+              {topicRevisions.map((rev) => {
+                const timing = getRevisionTimingState(rev, timeZone);
+                const timingLabel =
+                  timing === 'overdue'
+                    ? 'Overdue'
+                    : timing === 'due'
+                      ? 'Due Today'
+                      : timing === 'upcoming'
+                        ? 'Upcoming'
+                        : timing === 'completed'
+                          ? 'Completed'
+                          : 'Cancelled';
+                const timingColor =
+                  timing === 'overdue'
+                    ? palette.danger
+                    : timing === 'due'
+                      ? palette.primary
+                      : palette.textMuted;
+
+                return (
+                  <Pressable
+                    key={rev.id}
+                    onPress={() => router.push('/revisions' as Href)}
+                    style={[
+                      styles.linkRow,
+                      { borderColor: palette.border, backgroundColor: palette.surfaceMuted },
+                    ]}
+                  >
+                    <View style={styles.revisionInfo}>
+                      <Text style={{ color: palette.text, fontSize: 14, fontWeight: '600' }}>
+                        {rev.sourceTitle}
+                      </Text>
+                      <Text style={{ color: palette.textMuted, fontSize: 12 }}>
+                        Rev {rev.revisionNumber}/{getRevisionTotalSteps(rev)} ·{' '}
+                        {formatDueDate(rev.scheduledDate, timeZone)}
+                      </Text>
+                    </View>
+                    <View style={styles.revisionBadges}>
+                      {rev.taskPriority ? <PriorityBadge priority={rev.taskPriority} /> : null}
+                      <Text style={{ color: timingColor, fontSize: 11, fontWeight: '700' }}>
+                        {timingLabel}
+                      </Text>
+                      <Ionicons name="chevron-forward" size={16} color={palette.textMuted} />
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
         </Card>
 
         {/* Linked Tasks */}
@@ -278,6 +414,16 @@ export default function TopicDetailScreen() {
         defaultRoadmapNodeId={node.id}
         onClose={() => setTaskModalOpen(false)}
       />
+
+      <ScheduleTopicRevisionModal
+        visible={scheduleModalOpen}
+        roadmapNodeId={node.id}
+        topicTitle={node.title}
+        hasActiveRevision={hasActiveRevision}
+        isOnline={isOnline}
+        onScheduled={() => setRevisionBanner('Revision scheduled for this topic.')}
+        onClose={() => setScheduleModalOpen(false)}
+      />
     </ScreenContainer>
   );
 }
@@ -302,4 +448,16 @@ const styles = StyleSheet.create({
   linkTap: { flex: 1 },
   unlinkBtn: { paddingLeft: 8 },
   linkSection: { gap: 6, marginTop: 4 },
+  successBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  revisionInfo: { flex: 1, gap: 2, paddingRight: 8 },
+  revisionBadges: { flexDirection: 'row', alignItems: 'center', gap: 6 },
 });

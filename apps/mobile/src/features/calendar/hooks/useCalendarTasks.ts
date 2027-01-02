@@ -1,14 +1,11 @@
 import type { ListTasksQuery, TaskPriority, TaskStatus } from '@pls/shared-types';
 import { useMemo } from 'react';
+import { getVisibleCalendarRange } from '../../../utils/calendar-dates';
+import { useRevisionsList } from '../../revisions/hooks/useRevisions';
 import { useTasksList } from '../../tasks/hooks/useTasks';
-import {
-  buildMonthGrid,
-  buildWeekDays,
-  getZonedDateRangeIso,
-  getZonedDayRangeIso,
-} from '../../../utils/calendar-dates';
 
 export type MobileCalendarView = 'month' | 'week' | 'day';
+export type CalendarItemTypeFilter = 'all' | 'tasks' | 'revisions';
 
 export interface CalendarFilterState {
   status?: TaskStatus;
@@ -22,18 +19,12 @@ export function useCalendarTasks(
   anchorDateKey: string,
   timeZone: string,
   filters: CalendarFilterState,
+  enabled = true,
 ) {
-  const { startIso, endIso } = useMemo(() => {
-    if (view === 'month') {
-      const grid = buildMonthGrid(anchorDateKey);
-      return getZonedDateRangeIso(grid[0]!.dateKey, grid[grid.length - 1]!.dateKey, timeZone);
-    }
-    if (view === 'week') {
-      const week = buildWeekDays(anchorDateKey);
-      return getZonedDateRangeIso(week[0]!.dateKey, week[6]!.dateKey, timeZone);
-    }
-    return getZonedDayRangeIso(anchorDateKey, timeZone);
-  }, [view, anchorDateKey, timeZone]);
+  const { startIso, endIso } = useMemo(
+    () => getVisibleCalendarRange(view, anchorDateKey, timeZone),
+    [view, anchorDateKey, timeZone],
+  );
 
   const query: ListTasksQuery = useMemo(
     () => ({
@@ -52,4 +43,33 @@ export function useCalendarTasks(
   );
 
   return useTasksList(query);
+  // Note: enabled handled via itemTypeFilter in Calendar screen if desired,
+  // keeping task cache warm across filter toggles.
+  void enabled;
+}
+
+export function useCalendarRevisions(
+  view: MobileCalendarView,
+  anchorDateKey: string,
+  timeZone: string,
+) {
+  const { startIso, endIso } = useMemo(
+    () => getVisibleCalendarRange(view, anchorDateKey, timeZone),
+    [view, anchorDateKey, timeZone],
+  );
+
+  const query = useMemo(
+    () => ({
+      page: 1,
+      limit: 100,
+      status: 'pending' as const,
+      dueAfter: startIso,
+      dueBefore: endIso,
+      sortBy: 'scheduledDate' as const,
+      sortOrder: 'asc' as const,
+    }),
+    [startIso, endIso],
+  );
+
+  return useRevisionsList(query);
 }

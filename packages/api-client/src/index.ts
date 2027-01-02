@@ -177,6 +177,44 @@ export function createApiClient(config: ApiClientConfig) {
     return { blob, filename: match?.[1] ?? null };
   }
 
+  async function downloadBinaryFile(
+    path: string,
+  ): Promise<{ bytes: Uint8Array; filename: string | null; contentType: string }> {
+    const dynamicHeaders = config.getHeaders ? await config.getHeaders() : {};
+    const url = `${baseUrl}${path.startsWith('/') ? path : `/${path}`}`;
+    const response = await fetchFn(url, {
+      method: 'GET',
+      ...(config.credentials !== undefined ? { credentials: config.credentials } : {}),
+      headers: {
+        ...dynamicHeaders,
+      },
+    });
+
+    if (!response.ok) {
+      const contentType = response.headers.get('content-type') ?? '';
+      const payload = contentType.includes('application/json')
+        ? ((await response.json()) as Partial<ApiErrorResponse> | null)
+        : null;
+      throw new ApiClientError(
+        response.status,
+        payload?.error ?? {
+          code: 'HTTP_ERROR',
+          message: `Download failed with status ${response.status}`,
+        },
+      );
+    }
+
+    const disposition = response.headers.get('content-disposition') ?? '';
+    const match = /filename="?([^";]+)"?/i.exec(disposition);
+    const contentType = response.headers.get('content-type') ?? 'application/octet-stream';
+    const buffer = await response.arrayBuffer();
+    return {
+      bytes: new Uint8Array(buffer),
+      filename: match?.[1] ?? null,
+      contentType,
+    };
+  }
+
   return {
     request,
     getHealth: () => request<HealthCheckResponse>(API_ROUTES.health, { method: 'GET' }),
@@ -340,6 +378,10 @@ export function createApiClient(config: ApiClientConfig) {
       downloadFile(`${API_ROUTES.importExport}/template?format=${format}`),
     exportData: (type: ExportDataType, format: ExportFormat) =>
       downloadFile(`${API_ROUTES.importExport}/export?type=${type}&format=${format}`),
+    downloadTemplateBytes: (format: ExportFormat) =>
+      downloadBinaryFile(`${API_ROUTES.importExport}/template?format=${format}`),
+    exportDataBytes: (type: ExportDataType, format: ExportFormat) =>
+      downloadBinaryFile(`${API_ROUTES.importExport}/export?type=${type}&format=${format}`),
   };
 }
 

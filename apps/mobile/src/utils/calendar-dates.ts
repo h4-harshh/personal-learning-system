@@ -1,4 +1,4 @@
-import type { Task } from '@pls/shared-types';
+import type { Revision, Task } from '@pls/shared-types';
 
 const DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -236,8 +236,10 @@ export function groupTasksByDateKey(
   timeZone = 'UTC',
 ): Map<string, Task[]> {
   const map = new Map<string, Task[]>();
+  const seenIds = new Set<string>();
   for (const task of tasks) {
-    if (!task.dueDate) continue;
+    if (!task.dueDate || seenIds.has(task.id)) continue;
+    seenIds.add(task.id);
     try {
       const key = getCalendarDateKey(task.dueDate, timeZone);
       const bucket = map.get(key);
@@ -251,6 +253,46 @@ export function groupTasksByDateKey(
     }
   }
   return map;
+}
+
+export function groupRevisionsByDateKey(
+  revisions: Revision[],
+  timeZone = 'UTC',
+): Map<string, Revision[]> {
+  const map = new Map<string, Revision[]>();
+  const seenIds = new Set<string>();
+  for (const rev of revisions) {
+    if (!rev.scheduledDate || seenIds.has(rev.id)) continue;
+    seenIds.add(rev.id);
+    try {
+      const key = getCalendarDateKey(rev.scheduledDate, timeZone);
+      const bucket = map.get(key);
+      if (bucket) {
+        bucket.push(rev);
+      } else {
+        map.set(key, [rev]);
+      }
+    } catch {
+      // Skip invalid dates
+    }
+  }
+  return map;
+}
+
+export function getVisibleCalendarRange(
+  view: 'month' | 'week' | 'day',
+  anchorDateKey: string,
+  timeZone = 'UTC',
+): { startIso: string; endIso: string } {
+  if (view === 'month') {
+    const grid = buildMonthGrid(anchorDateKey);
+    return getZonedDateRangeIso(grid[0]!.dateKey, grid[grid.length - 1]!.dateKey, timeZone);
+  }
+  if (view === 'week') {
+    const week = buildWeekDays(anchorDateKey);
+    return getZonedDateRangeIso(week[0]!.dateKey, week[6]!.dateKey, timeZone);
+  }
+  return getZonedDayRangeIso(anchorDateKey, timeZone);
 }
 
 export function formatCalendarHeaderTitle(

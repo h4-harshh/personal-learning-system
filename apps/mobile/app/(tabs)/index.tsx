@@ -5,20 +5,38 @@ import { useCallback, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
+  Card,
   EmptyState,
   ErrorMessage,
   LoadingIndicator,
   PrimaryButton,
   SecondaryButton,
 } from '../../src/components/ui';
+import {
+  buildDashboardRevisionSummary,
+  computeTaskCompletionRate,
+} from '../../src/features/dashboard/utils/dashboard-helpers';
 import { useFoldersList, useFolderTree } from '../../src/features/folders/hooks/useFolders';
+import { noteKeys, useNotesList } from '../../src/features/notes/hooks/useNotes';
+import {
+  revisionKeys,
+  useCompleteRevision,
+  useRevisionsList,
+} from '../../src/features/revisions/hooks/useRevisions';
+import { getRevisionTotalSteps } from '../../src/features/revisions/utils/revision-helpers';
+import {
+  roadmapKeys,
+  useRoadmapsList,
+  useRoadmapsNodeTrees,
+} from '../../src/features/roadmaps/hooks/useRoadmaps';
 import { useTagsList } from '../../src/features/tags/hooks/useTags';
 import { TaskCard } from '../../src/features/tasks/components/TaskCard';
 import { TaskFormModal } from '../../src/features/tasks/components/TaskFormModal';
 import { taskKeys, useTasksList, useUpdateTask } from '../../src/features/tasks/hooks/useTasks';
 import { useAuthStore } from '../../src/store/auth';
 import { useMobileTheme } from '../../src/theme/colors';
-import { getDayBoundaries } from '../../src/utils/date-boundaries';
+import { formatDueDate, getDayBoundaries } from '../../src/utils/date-boundaries';
+import { calculateRoadmapProgress } from '../../src/utils/roadmap-helpers';
 
 export default function DashboardScreen() {
   const router = useRouter();
@@ -71,6 +89,23 @@ export default function DashboardScreen() {
   const tagsQuery = useTagsList();
   const updateTask = useUpdateTask();
 
+  const revisionsQuery = useRevisionsList({
+    page: 1,
+    limit: 100,
+    sortBy: 'scheduledDate',
+    sortOrder: 'asc',
+  });
+  const completeRevision = useCompleteRevision();
+
+  const roadmapsQuery = useRoadmapsList();
+  const topRoadmaps = useMemo(
+    () => (roadmapsQuery.data ?? []).slice(0, 4),
+    [roadmapsQuery.data],
+  );
+  const roadmapTreeQueries = useRoadmapsNodeTrees(topRoadmaps.map((r) => r.id));
+
+  const recentNotesQuery = useNotesList({ page: 1, limit: 5 });
+
   const folderMap = useMemo(
     () => new Map((foldersQuery.data ?? []).map((f) => [f.id, f])),
     [foldersQuery.data],
@@ -82,6 +117,9 @@ export default function DashboardScreen() {
 
   const refetchAll = useCallback(() => {
     void queryClient.refetchQueries({ queryKey: taskKeys.all, type: 'active' });
+    void queryClient.refetchQueries({ queryKey: revisionKeys.all, type: 'active' });
+    void queryClient.refetchQueries({ queryKey: roadmapKeys.all, type: 'active' });
+    void queryClient.refetchQueries({ queryKey: noteKeys.all, type: 'active' });
   }, [queryClient]);
 
   useFocusEffect(
@@ -102,6 +140,12 @@ export default function DashboardScreen() {
   const completedCount = completedCountQuery.data?.meta.total ?? 0;
   const overdueCount =
     (overdueTodoQuery.data?.meta.total ?? 0) + (overdueInProgressQuery.data?.meta.total ?? 0);
+  const completionRate = computeTaskCompletionRate(activeCount, completedCount);
+
+  const revisionSummary = useMemo(
+    () => buildDashboardRevisionSummary(revisionsQuery.data?.items ?? [], timeZone),
+    [revisionsQuery.data?.items, timeZone],
+  );
 
   const summaryCards = [
     { label: 'Active', value: activeCount, color: palette.primary },
@@ -126,7 +170,7 @@ export default function DashboardScreen() {
               Hello, {user?.name ?? 'Learner'}
             </Text>
             <Text style={[styles.dateText, { color: palette.textMuted }]}>
-              {boundaries.dateLabel}
+              {boundaries.dateLabel} · {completionRate}% completion rate
             </Text>
           </View>
           <PrimaryButton
@@ -153,6 +197,29 @@ export default function DashboardScreen() {
             </View>
           ))}
         </View>
+
+        {/* Completion Rate Bar */}
+        <Card>
+          <View style={styles.sectionHeader}>
+            <Text style={[styles.completionTitle, { color: palette.text }]}>
+              Completion Rate
+            </Text>
+            <Text style={[styles.completionPct, { color: palette.primary }]}>
+              {completionRate}%
+            </Text>
+          </View>
+          <View style={[styles.progressTrack, { backgroundColor: palette.surfaceMuted }]}>
+            <View
+              style={[
+                styles.progressFill,
+                { backgroundColor: '#10b981', width: `${completionRate}%` },
+              ]}
+            />
+          </View>
+          <Text style={[styles.completionSub, { color: palette.textMuted }]}>
+            {completedCount} completed out of {activeCount + completedCount} tracked tasks
+          </Text>
+        </Card>
 
         {/* Shortcuts */}
         <View style={styles.shortcutsRow}>
@@ -296,6 +363,225 @@ export default function DashboardScreen() {
                 </View>
               )}
             </View>
+
+            {/* Revision Reminders */}
+            <View style={styles.section}>
+              <View style={styles.sectionHeader}>
+                <Text style={[styles.sectionTitle, { color: palette.text }]}>
+                  Revision Reminders
+                </Text>
+                <SecondaryButton
+                  label="View All"
+                  onPress={() => router.push('/revisions' as Href)}
+                  style={styles.smallBtn}
+                />
+              </View>
+              <View style={styles.revCountRow}>
+                {[
+                  { label: 'Today', value: revisionSummary.dueTodayCount, color: palette.primary },
+                  { label: 'Overdue', value: revisionSummary.overdueCount, color: palette.danger },
+                  { label: 'Upcoming', value: revisionSummary.upcomingCount, color: '#0ea5e9' },
+                  { label: 'Done', value: revisionSummary.completedCount, color: '#10b981' },
+                ].map((stat) => (
+                  <View
+                    key={stat.label}
+                    style={[
+                      styles.revStatChip,
+                      { backgroundColor: palette.surface, borderColor: palette.border },
+                    ]}
+                  >
+                    <Text style={[styles.revStatVal, { color: stat.color }]}>{stat.value}</Text>
+                    <Text style={[styles.revStatLabel, { color: palette.textMuted }]}>
+                      {stat.label}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+              {revisionsQuery.isLoading ? (
+                <LoadingIndicator label="Loading revisions..." />
+              ) : revisionsQuery.isError ? (
+                <ErrorMessage
+                  message="Unable to load revision reminders."
+                  onRetry={() => void revisionsQuery.refetch()}
+                />
+              ) : revisionSummary.actionableRevisions.length === 0 ? (
+                <EmptyState
+                  icon="repeat-outline"
+                  title="No revisions due today"
+                  description="Completed tasks automatically schedule spaced-repetition revisions."
+                />
+              ) : (
+                <View style={styles.listGap}>
+                  {revisionSummary.actionableRevisions.map((rev) => (
+                    <Card key={rev.id}>
+                      <View style={styles.revItemRow}>
+                        <View style={{ flex: 1, gap: 2 }}>
+                          <Text
+                            style={[styles.revItemTitle, { color: palette.text }]}
+                            numberOfLines={1}
+                          >
+                            {rev.sourceTitle}
+                          </Text>
+                          <Text style={{ color: palette.textMuted, fontSize: 12 }}>
+                            Rev {rev.revisionNumber}/{getRevisionTotalSteps(rev)} ·{' '}
+                            {rev.isOverdue ? 'Overdue · ' : ''}
+                            {formatDueDate(rev.scheduledDate, timeZone)}
+                          </Text>
+                        </View>
+                        <PrimaryButton
+                          label="Complete"
+                          loading={
+                            completeRevision.isPending && completeRevision.variables === rev.id
+                          }
+                          onPress={() => void completeRevision.mutateAsync(rev.id)}
+                          style={styles.smallActionBtn}
+                        />
+                      </View>
+                    </Card>
+                  ))}
+                </View>
+              )}
+            </View>
+
+            {/* Learning Progress */}
+            <View style={styles.section}>
+              <View style={styles.sectionHeader}>
+                <Text style={[styles.sectionTitle, { color: palette.text }]}>
+                  Learning Progress
+                </Text>
+                <SecondaryButton
+                  label="Roadmaps"
+                  onPress={() => router.push('/(tabs)/roadmaps')}
+                  style={styles.smallBtn}
+                />
+              </View>
+              {roadmapsQuery.isLoading ? (
+                <LoadingIndicator label="Loading roadmaps..." />
+              ) : roadmapsQuery.isError ? (
+                <ErrorMessage
+                  message="Unable to load learning roadmaps."
+                  onRetry={() => void roadmapsQuery.refetch()}
+                />
+              ) : topRoadmaps.length === 0 ? (
+                <EmptyState
+                  icon="map-outline"
+                  title="No roadmaps yet"
+                  description="Create a learning roadmap to track topic completion."
+                />
+              ) : (
+                <View style={styles.listGap}>
+                  {topRoadmaps.map((roadmap, idx) => {
+                    const tree = roadmapTreeQueries[idx]?.data;
+                    const stats = tree ? calculateRoadmapProgress(tree) : null;
+                    return (
+                      <Pressable
+                        key={roadmap.id}
+                        onPress={() =>
+                          router.push({
+                            pathname: '/roadmaps/[id]',
+                            params: { id: roadmap.id },
+                          })
+                        }
+                        style={[
+                          styles.itemCard,
+                          { backgroundColor: palette.surface, borderColor: palette.border },
+                        ]}
+                      >
+                        <View style={styles.sectionHeader}>
+                          <Text
+                            style={[styles.revItemTitle, { color: palette.text, flex: 1 }]}
+                            numberOfLines={1}
+                          >
+                            {roadmap.title}
+                          </Text>
+                          {stats ? (
+                            <Text style={{ color: palette.primary, fontSize: 12, fontWeight: '700' }}>
+                              {stats.completed}/{stats.total} ({stats.percentage}%)
+                            </Text>
+                          ) : null}
+                        </View>
+                        {stats ? (
+                          <View
+                            style={[
+                              styles.progressTrack,
+                              { backgroundColor: palette.surfaceMuted },
+                            ]}
+                          >
+                            <View
+                              style={[
+                                styles.progressFill,
+                                {
+                                  backgroundColor: palette.primary,
+                                  width: `${stats.percentage}%`,
+                                },
+                              ]}
+                            />
+                          </View>
+                        ) : null}
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              )}
+            </View>
+
+            {/* Recent Notes */}
+            <View style={styles.section}>
+              <View style={styles.sectionHeader}>
+                <Text style={[styles.sectionTitle, { color: palette.text }]}>
+                  Recent Notes
+                </Text>
+                <SecondaryButton
+                  label="View All"
+                  onPress={() => router.push('/notes' as Href)}
+                  style={styles.smallBtn}
+                />
+              </View>
+              {recentNotesQuery.isLoading ? (
+                <LoadingIndicator label="Loading recent notes..." />
+              ) : recentNotesQuery.isError ? (
+                <ErrorMessage
+                  message="Unable to load recent notes."
+                  onRetry={() => void recentNotesQuery.refetch()}
+                />
+              ) : (recentNotesQuery.data?.items.length ?? 0) === 0 ? (
+                <EmptyState
+                  icon="document-text-outline"
+                  title="No notes yet"
+                  description="Markdown notes linked to tasks or topics will appear here."
+                />
+              ) : (
+                <View style={styles.listGap}>
+                  {recentNotesQuery.data?.items.map((note) => (
+                    <Pressable
+                      key={note.id}
+                      onPress={() =>
+                        router.push({
+                          pathname: '/notes/[id]',
+                          params: { id: note.id },
+                        })
+                      }
+                      style={[
+                        styles.itemCard,
+                        { backgroundColor: palette.surface, borderColor: palette.border },
+                      ]}
+                    >
+                      <View style={styles.sectionHeader}>
+                        <Text
+                          style={[styles.revItemTitle, { color: palette.text, flex: 1 }]}
+                          numberOfLines={1}
+                        >
+                          {note.title}
+                        </Text>
+                        <Text style={{ color: palette.textMuted, fontSize: 11 }}>
+                          {formatDueDate(note.updatedAt, timeZone)}
+                        </Text>
+                      </View>
+                    </Pressable>
+                  ))}
+                </View>
+              )}
+            </View>
           </>
         )}
       </ScrollView>
@@ -329,9 +615,10 @@ const styles = StyleSheet.create({
   },
   summaryValue: { fontSize: 22, fontWeight: '700' },
   summaryLabel: { fontSize: 12, fontWeight: '500' },
-  shortcutsRow: { flexDirection: 'row', gap: 10 },
+  shortcutsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   shortcutChip: {
-    flex: 1,
+    minWidth: '30%',
+    flexGrow: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -339,8 +626,34 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 10,
     paddingVertical: 10,
+    paddingHorizontal: 8,
   },
   shortcutText: { fontSize: 13, fontWeight: '600' },
+  completionTitle: { fontSize: 14, fontWeight: '600' },
+  completionPct: { fontSize: 16, fontWeight: '700' },
+  completionSub: { fontSize: 12 },
+  progressTrack: { height: 7, borderRadius: 999, overflow: 'hidden' },
+  progressFill: { height: '100%', borderRadius: 999 },
+  revCountRow: { flexDirection: 'row', gap: 8 },
+  revStatChip: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingVertical: 8,
+    alignItems: 'center',
+    gap: 2,
+  },
+  revStatVal: { fontSize: 16, fontWeight: '700' },
+  revStatLabel: { fontSize: 11, fontWeight: '500' },
+  revItemRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  revItemTitle: { fontSize: 14, fontWeight: '600' },
+  smallActionBtn: { minHeight: 34, paddingHorizontal: 10, paddingVertical: 6 },
+  itemCard: {
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+    gap: 8,
+  },
   section: { gap: 10 },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   sectionTitle: { fontSize: 17, fontWeight: '700' },

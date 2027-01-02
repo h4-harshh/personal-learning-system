@@ -9,6 +9,7 @@ import type {
 } from '@pls/shared-types';
 import { NetworkRequestError } from '../../../lib/api';
 import { useAuthStore } from '../../../store/auth';
+import { sortNotes } from '../../notes/utils/notes-helpers';
 import { getOfflineDb } from '../db/offline-db';
 import {
   getCachedEntities,
@@ -164,20 +165,20 @@ export function filterNotesOffline(notes: Note[], query: ListNotesQuery): Pagina
     return true;
   });
 
-  filtered.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const sorted = sortNotes(filtered, 'newest');
 
   const page = query.page ?? 1;
   const limit = query.limit ?? 20;
   const start = (page - 1) * limit;
-  const items = filtered.slice(start, start + limit);
+  const items = sorted.slice(start, start + limit);
 
   return {
     items,
     meta: {
       page,
       limit,
-      total: filtered.length,
-      totalPages: Math.max(1, Math.ceil(filtered.length / limit)),
+      total: sorted.length,
+      totalPages: Math.max(1, Math.ceil(sorted.length / limit)),
     },
   };
 }

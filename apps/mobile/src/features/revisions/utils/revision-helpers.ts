@@ -1,9 +1,50 @@
 import { DEFAULT_REVISION_SCHEDULE_INTERVALS } from '@pls/config';
-import type { Revision } from '@pls/shared-types';
-import { userPreferencesSchema } from '@pls/shared-validation';
+import type { CreateRevisionScheduleRequest, Revision } from '@pls/shared-types';
+import { createRevisionScheduleSchema, userPreferencesSchema } from '@pls/shared-validation';
 import { getDayBoundaries } from '../../../utils/date-boundaries';
 
 export type RevisionTab = 'today' | 'upcoming' | 'overdue' | 'completed' | 'all';
+export type RevisionTimingState = 'overdue' | 'due' | 'upcoming' | 'completed' | 'cancelled';
+
+export function getRevisionTimingState(
+  revision: Revision,
+  timeZone = 'UTC',
+  now = new Date(),
+): RevisionTimingState {
+  if (revision.status === 'completed') return 'completed';
+  if (revision.status === 'cancelled') return 'cancelled';
+
+  const boundaries = getDayBoundaries(timeZone, now);
+  if (revision.scheduledDate < boundaries.startOfTodayIso) return 'overdue';
+  if (revision.scheduledDate <= boundaries.endOfTodayIso) return 'due';
+  return 'upcoming';
+}
+
+export function hasActiveTopicRevision(revisions: Revision[], roadmapNodeId: string): boolean {
+  return revisions.some(
+    (rev) => rev.roadmapNodeId === roadmapNodeId && rev.status === 'pending',
+  );
+}
+
+export function buildTopicRevisionSchedulePayload(
+  roadmapNodeId: string,
+  startDate?: string | null,
+):
+  | { ok: true; data: CreateRevisionScheduleRequest }
+  | { ok: false; error: string } {
+  const candidate: CreateRevisionScheduleRequest = {
+    roadmapNodeId,
+    ...(startDate ? { startDate } : {}),
+  };
+  const parsed = createRevisionScheduleSchema.safeParse(candidate);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? 'Invalid revision schedule request.',
+    };
+  }
+  return { ok: true, data: parsed.data };
+}
 
 export function getRevisionTotalSteps(revision: Revision): number {
   return revision.intervalsSnapshot && revision.intervalsSnapshot.length > 0

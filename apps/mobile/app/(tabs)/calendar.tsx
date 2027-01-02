@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import type { Task, TaskPriority, TaskStatus } from '@pls/shared-types';
-import { useRouter } from 'expo-router';
+import { ApiClientError } from '@pls/api-client';
+import type { Revision, Task, TaskPriority, TaskStatus } from '@pls/shared-types';
+import { type Href, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import {
   Modal,
@@ -13,18 +14,33 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
+  Card,
+  DatePickerField,
   EmptyState,
   ErrorMessage,
   LoadingIndicator,
   PrimaryButton,
+  PriorityBadge,
   SecondaryButton,
 } from '../../src/components/ui';
 import {
+  useCalendarRevisions,
   useCalendarTasks,
   type CalendarFilterState,
+  type CalendarItemTypeFilter,
   type MobileCalendarView,
 } from '../../src/features/calendar/hooks/useCalendarTasks';
 import { useFoldersList, useFolderTree } from '../../src/features/folders/hooks/useFolders';
+import {
+  cancelRevisionNotification,
+  syncRevisionNotifications,
+} from '../../src/features/notifications/revision-notifications';
+import { useSyncStore } from '../../src/features/offline/store/sync-store';
+import {
+  useCompleteRevision,
+  useRescheduleRevision,
+} from '../../src/features/revisions/hooks/useRevisions';
+import { getRevisionTotalSteps } from '../../src/features/revisions/utils/revision-helpers';
 import { useTagsList } from '../../src/features/tags/hooks/useTags';
 import { TaskCard } from '../../src/features/tasks/components/TaskCard';
 import { TaskFormModal } from '../../src/features/tasks/components/TaskFormModal';
@@ -38,6 +54,7 @@ import {
   formatCalendarHeaderTitle,
   formatDateKey,
   getCalendarDateKey,
+  groupRevisionsByDateKey,
   groupTasksByDateKey,
   parseDateKey,
   resolveSafeTimeZone,
@@ -45,7 +62,7 @@ import {
   shiftMonth,
   WEEKDAY_SHORT_LABELS,
 } from '../../src/utils/calendar-dates';
-import { getDayBoundaries } from '../../src/utils/date-boundaries';
+import { formatDueDate, getDayBoundaries } from '../../src/utils/date-boundaries';
 
 const STATUS_OPTIONS: Array<{ value: TaskStatus | undefined; label: string }> = [
   { value: undefined, label: 'All' },
@@ -71,17 +88,27 @@ export default function CalendarTabScreen() {
   const todayKey = useMemo(() => getCalendarDateKey(new Date(), timeZone), [timeZone]);
 
   const [view, setView] = useState<MobileCalendarView>('month');
+  const [itemTypeFilter, setItemTypeFilter] = useState<CalendarItemTypeFilter>('all');
   const [selectedDateKey, setSelectedDateKey] = useState<string>(todayKey);
   const [filters, setFilters] = useState<CalendarFilterState>({});
   const [filterModalOpen, setFilterModalOpen] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
 
+  const [rescheduleTarget, setRescheduleTarget] = useState<Revision | null>(null);
+  const [customRevisionDateIso, setCustomRevisionDateIso] = useState<string | null>(null);
+  const [revisionFeedback, setRevisionFeedback] = useState<string | null>(null);
+  const [revisionActionError, setRevisionActionError] = useState<string | null>(null);
+
+  const isOnline = useSyncStore((s) => s.isOnline);
   const tasksQuery = useCalendarTasks(view, selectedDateKey, timeZone, filters);
+  const revisionsQuery = useCalendarRevisions(view, selectedDateKey, timeZone);
   const foldersQuery = useFoldersList();
   const folderTreeQuery = useFolderTree();
   const tagsQuery = useTagsList();
   const updateTask = useUpdateTask();
+  const completeRevision = useCompleteRevision();
+  const rescheduleRevision = useRescheduleRevision();
 
   const folderMap = useMemo(
     () => new Map((foldersQuery.data ?? []).map((f) => [f.id, f])),
@@ -93,9 +120,23 @@ export default function CalendarTabScreen() {
   );
 
   const tasks = useMemo(() => tasksQuery.data?.items ?? [], [tasksQuery.data?.items]);
+  const revisions = useMemo(
+    () => revisionsQuery.data?.items ?? [],
+    [revisionsQuery.data?.items],
+  );
   const groupedTasks = useMemo(
-    () => groupTasksByDateKey(tasks, timeZone),
-    [tasks, timeZone],
+    () =>
+      itemTypeFilter === 'revisions'
+        ? new Map<string, Task[]>()
+        : groupTasksByDateKey(tasks, timeZone),
+    [tasks, timeZone, itemTypeFilter],
+  );
+  const groupedRevisions = useMemo(
+    () =>
+      itemTypeFilter === 'tasks'
+        ? new Map<string, Revision[]>()
+        : groupRevisionsByDateKey(revisions, timeZone),
+    [revisions, timeZone, itemTypeFilter],
   );
 
   const monthCells = useMemo(() => buildMonthGrid(selectedDateKey), [selectedDateKey]);
@@ -103,6 +144,10 @@ export default function CalendarTabScreen() {
   const selectedTasks = useMemo(
     () => groupedTasks.get(selectedDateKey) ?? [],
     [groupedTasks, selectedDateKey],
+  );
+  const selectedRevisions = useMemo(
+    () => groupedRevisions.get(selectedDateKey) ?? [],
+    [groupedRevisions, selectedDateKey],
   );
 
   const headerTitle = useMemo(
@@ -149,6 +194,102 @@ export default function CalendarTabScreen() {
     [selectedDateKey, timeZone],
   );
 
+  async function syncNotificationsAfterRevisionMutation(updatedOrNext?: Revision | null) {
+    const notificationsEnabled = user?.preferences.notificationsEnabled ?? false;
+    const nextList = updatedOrNext
+      ? [...revisions.filter((r) => r.id !== updatedOrNext.id), updatedOrNext]
+      : revisions;
+    await syncRevisionNotifications({
+      revisions: nextList,
+      notificationsEnabled,
+      timeZone,
+    });
+  }
+
+  async function handleCompleteRevision(rev: Revision) {
+    setRevisionFeedback(null);
+    setRevisionActionError(null);
+    if (!isOnline) {
+      setRevisionActionError('Completing a revision requires an internet connection.');
+      return;
+    }
+    try {
+      const result = await completeRevision.mutateAsync(rev.id);
+      await cancelRevisionNotification(rev.id);
+      await syncNotificationsAfterRevisionMutation(result.nextRevision);
+      setRevisionFeedback(
+        result.nextRevision
+          ? `Completed! Next revision (#${result.nextRevision.revisionNumber}) scheduled for ${formatDueDate(result.nextRevision.scheduledDate, timeZone)}.`
+          : 'All revision intervals completed for this item!',
+      );
+    } catch (err) {
+      setRevisionActionError(
+        err instanceof ApiClientError || err instanceof Error
+          ? err.message
+          : 'Failed to complete revision.',
+      );
+    }
+  }
+
+  async function handleSnoozeRevisionDays(days: number) {
+    if (!rescheduleTarget) return;
+    setRevisionFeedback(null);
+    setRevisionActionError(null);
+    if (!isOnline) {
+      setRevisionActionError('Rescheduling a revision requires an internet connection.');
+      return;
+    }
+    try {
+      const updated = await rescheduleRevision.mutateAsync({
+        id: rescheduleTarget.id,
+        input: { snoozeDays: days },
+      });
+      await syncNotificationsAfterRevisionMutation(updated);
+      setRescheduleTarget(null);
+      setRevisionFeedback(
+        `Revision rescheduled to ${formatDueDate(updated.scheduledDate, timeZone)}.`,
+      );
+    } catch (err) {
+      setRevisionActionError(
+        err instanceof ApiClientError || err instanceof Error
+          ? err.message
+          : 'Failed to reschedule revision.',
+      );
+    }
+  }
+
+  async function handleSaveCustomRevisionDate() {
+    if (!rescheduleTarget || !customRevisionDateIso) return;
+    setRevisionFeedback(null);
+    setRevisionActionError(null);
+    if (!isOnline) {
+      setRevisionActionError('Rescheduling a revision requires an internet connection.');
+      return;
+    }
+    try {
+      const dateKey = getCalendarDateKey(customRevisionDateIso, timeZone);
+      const iso = buildDueDateIsoForDateKey(dateKey, timeZone, rescheduleTarget.scheduledDate);
+      const updated = await rescheduleRevision.mutateAsync({
+        id: rescheduleTarget.id,
+        input: { scheduledDate: iso },
+      });
+      await syncNotificationsAfterRevisionMutation(updated);
+      setRescheduleTarget(null);
+      setCustomRevisionDateIso(null);
+      setRevisionFeedback(`Revision rescheduled to ${formatDueDate(iso, timeZone)}.`);
+    } catch (err) {
+      setRevisionActionError(
+        err instanceof ApiClientError || err instanceof Error
+          ? err.message
+          : 'Failed to reschedule revision.',
+      );
+    }
+  }
+
+  function handleRefreshCalendar() {
+    void Promise.all([tasksQuery.refetch(), revisionsQuery.refetch()]);
+  }
+
   return (
     <SafeAreaView
       edges={['left', 'right']}
@@ -158,8 +299,8 @@ export default function CalendarTabScreen() {
         contentContainerStyle={styles.scroll}
         refreshControl={
           <RefreshControl
-            refreshing={tasksQuery.isRefetching}
-            onRefresh={() => void tasksQuery.refetch()}
+            refreshing={tasksQuery.isRefetching || revisionsQuery.isRefetching}
+            onRefresh={handleRefreshCalendar}
           />
         }
       >
@@ -219,6 +360,40 @@ export default function CalendarTabScreen() {
           </Pressable>
         </View>
 
+        {/* Item Type Filter: All / Tasks / Revisions */}
+        <View
+          style={[
+            styles.segmented,
+            { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
+          ]}
+        >
+          {(
+            [
+              { id: 'all', label: 'All' },
+              { id: 'tasks', label: 'Tasks' },
+              { id: 'revisions', label: 'Revisions' },
+            ] as const
+          ).map((opt) => {
+            const active = itemTypeFilter === opt.id;
+            return (
+              <Pressable
+                key={opt.id}
+                onPress={() => setItemTypeFilter(opt.id)}
+                style={[styles.segmentBtn, active && { backgroundColor: palette.primary }]}
+              >
+                <Text
+                  style={[
+                    styles.segmentText,
+                    { color: active ? palette.primaryText : palette.text },
+                  ]}
+                >
+                  {opt.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
         {/* Navigation Header */}
         <View
           style={[
@@ -259,6 +434,7 @@ export default function CalendarTabScreen() {
             <View style={styles.monthGrid}>
               {monthCells.map((cell) => {
                 const cellTasks = groupedTasks.get(cell.dateKey) ?? [];
+                const cellRevs = groupedRevisions.get(cell.dateKey) ?? [];
                 const isSelected = cell.dateKey === selectedDateKey;
                 const isToday = cell.dateKey === todayKey;
                 const hasOverdue = cellTasks.some(
@@ -296,21 +472,26 @@ export default function CalendarTabScreen() {
                     >
                       {cell.dayNumber}
                     </Text>
-                    {cellTasks.length > 0 ? (
+                    {cellTasks.length > 0 || cellRevs.length > 0 ? (
                       <View style={styles.dotRow}>
-                        <View
-                          style={[
-                            styles.dot,
-                            {
-                              backgroundColor: hasOverdue
-                                ? palette.danger
-                                : palette.primary,
-                            },
-                          ]}
-                        />
-                        {cellTasks.length > 1 ? (
+                        {cellTasks.length > 0 ? (
+                          <View
+                            style={[
+                              styles.dot,
+                              {
+                                backgroundColor: hasOverdue
+                                  ? palette.danger
+                                  : palette.primary,
+                              },
+                            ]}
+                          />
+                        ) : null}
+                        {cellRevs.length > 0 ? (
+                          <View style={[styles.dot, { backgroundColor: '#8b5cf6' }]} />
+                        ) : null}
+                        {cellTasks.length + cellRevs.length > 1 ? (
                           <Text style={[styles.dotCount, { color: palette.textMuted }]}>
-                            {cellTasks.length}
+                            {cellTasks.length + cellRevs.length}
                           </Text>
                         ) : null}
                       </View>
@@ -333,8 +514,12 @@ export default function CalendarTabScreen() {
             <View style={styles.weekRow}>
               {weekDays.map((cell, index) => {
                 const cellTasks = groupedTasks.get(cell.dateKey) ?? [];
+                const cellRevs = groupedRevisions.get(cell.dateKey) ?? [];
                 const isSelected = cell.dateKey === selectedDateKey;
                 const isToday = cell.dateKey === todayKey;
+                const countParts: string[] = [];
+                if (cellTasks.length > 0) countParts.push(`${cellTasks.length}t`);
+                if (cellRevs.length > 0) countParts.push(`${cellRevs.length}r`);
                 return (
                   <Pressable
                     key={cell.dateKey}
@@ -359,7 +544,7 @@ export default function CalendarTabScreen() {
                       {cell.dayNumber}
                     </Text>
                     <Text style={[styles.weekCount, { color: palette.textMuted }]}>
-                      {cellTasks.length > 0 ? `${cellTasks.length}t` : '—'}
+                      {countParts.length > 0 ? countParts.join(' ') : '—'}
                     </Text>
                   </Pressable>
                 );
@@ -375,7 +560,9 @@ export default function CalendarTabScreen() {
               {formatCalendarHeaderTitle('day', selectedDateKey)}
             </Text>
             <Text style={[styles.agendaSub, { color: palette.textMuted }]}>
-              {selectedTasks.length} {selectedTasks.length === 1 ? 'task' : 'tasks'} scheduled
+              {selectedTasks.length} {selectedTasks.length === 1 ? 'task' : 'tasks'} ·{' '}
+              {selectedRevisions.length}{' '}
+              {selectedRevisions.length === 1 ? 'revision' : 'revisions'}
             </Text>
           </View>
           <PrimaryButton
@@ -388,61 +575,201 @@ export default function CalendarTabScreen() {
           />
         </View>
 
-        {tasksQuery.isLoading ? (
-          <LoadingIndicator label="Loading scheduled tasks..." />
-        ) : tasksQuery.isError ? (
+        {revisionFeedback ? (
+          <View
+            style={[
+              styles.feedbackBanner,
+              { backgroundColor: palette.surfaceMuted, borderColor: palette.primary },
+            ]}
+          >
+            <Text style={{ color: palette.primary, fontSize: 13, fontWeight: '500' }}>
+              {revisionFeedback}
+            </Text>
+          </View>
+        ) : null}
+
+        {revisionActionError ? <ErrorMessage message={revisionActionError} /> : null}
+
+        {(itemTypeFilter !== 'revisions' && tasksQuery.isLoading) ||
+        (itemTypeFilter !== 'tasks' && revisionsQuery.isLoading) ? (
+          <LoadingIndicator label="Loading scheduled items..." />
+        ) : (itemTypeFilter !== 'revisions' && tasksQuery.isError) ||
+          (itemTypeFilter !== 'tasks' && revisionsQuery.isError) ? (
           <ErrorMessage
-            message="Unable to load calendar tasks."
-            onRetry={() => void tasksQuery.refetch()}
+            message="Unable to load calendar items."
+            onRetry={handleRefreshCalendar}
           />
-        ) : selectedTasks.length === 0 ? (
+        ) : selectedTasks.length === 0 && selectedRevisions.length === 0 ? (
           <EmptyState
             icon="calendar-clear-outline"
-            title="No tasks on this date"
-            description="Tap + Task to schedule a task for this date."
+            title="Nothing scheduled on this date"
+            description="Tap + Task to schedule a task or adjust your calendar filter."
           />
         ) : (
           <View style={styles.listGap}>
-            {selectedTasks.map((task) => (
-              <View key={task.id} style={styles.taskRowWrap}>
-                <TaskCard
-                  task={task}
-                  timeZone={timeZone}
-                  startOfTodayIso={boundaries.startOfTodayIso}
-                  folderMap={folderMap}
-                  tagMap={tagMap}
-                  onPress={() =>
-                    router.push({ pathname: '/tasks/[id]', params: { id: task.id } })
-                  }
-                  onToggleComplete={() =>
-                    updateTask.mutate({
-                      id: task.id,
-                      input: {
-                        status: task.status === 'completed' ? 'todo' : 'completed',
-                      },
-                    })
-                  }
-                />
-                <Pressable
-                  onPress={() => {
-                    setEditingTask(task);
-                    setFormOpen(true);
-                  }}
-                  style={[
-                    styles.reschedulePill,
-                    { backgroundColor: palette.surface, borderColor: palette.border },
-                  ]}
-                >
-                  <Ionicons name="calendar-outline" size={14} color={palette.primary} />
-                  <Text style={[styles.rescheduleText, { color: palette.primary }]}>
-                    Reschedule / Edit
-                  </Text>
-                </Pressable>
+            {selectedRevisions.length > 0 ? (
+              <View style={styles.listGap}>
+                <Text style={[styles.groupHeading, { color: '#8b5cf6' }]}>
+                  Scheduled Revisions ({selectedRevisions.length})
+                </Text>
+                {selectedRevisions.map((rev) => {
+                  const totalSteps = getRevisionTotalSteps(rev);
+                  return (
+                    <Card key={rev.id}>
+                      <View style={styles.revCardTop}>
+                        <View style={styles.revBadge}>
+                          <Ionicons name="repeat-outline" size={12} color="#ffffff" />
+                          <Text style={styles.revBadgeText}>REVISION</Text>
+                        </View>
+                        {rev.taskPriority ? <PriorityBadge priority={rev.taskPriority} /> : null}
+                      </View>
+                      <Pressable
+                        onPress={() => {
+                          if (rev.taskId) {
+                            router.push({ pathname: '/tasks/[id]', params: { id: rev.taskId } });
+                          } else if (rev.roadmapNodeId) {
+                            router.push({
+                              pathname: '/roadmaps/topic/[nodeId]',
+                              params: { nodeId: rev.roadmapNodeId },
+                            } as Href);
+                          }
+                        }}
+                      >
+                        <Text style={[styles.revTitle, { color: palette.text }]}>
+                          {rev.sourceTitle}
+                        </Text>
+                      </Pressable>
+                      <Text style={{ color: palette.textMuted, fontSize: 12 }}>
+                        Rev {rev.revisionNumber}/{totalSteps} · Day {rev.intervalDays} ·{' '}
+                        {formatDueDate(rev.scheduledDate, timeZone)}
+                      </Text>
+                      <View style={styles.revActionsRow}>
+                        <PrimaryButton
+                          label="Complete"
+                          loading={
+                            completeRevision.isPending && completeRevision.variables === rev.id
+                          }
+                          onPress={() => void handleCompleteRevision(rev)}
+                          style={styles.smallRevBtn}
+                        />
+                        <SecondaryButton
+                          label="Reschedule"
+                          onPress={() => {
+                            setRevisionActionError(null);
+                            setRescheduleTarget(rev);
+                            setCustomRevisionDateIso(rev.scheduledDate);
+                          }}
+                          style={styles.smallRevBtn}
+                        />
+                      </View>
+                    </Card>
+                  );
+                })}
               </View>
-            ))}
+            ) : null}
+
+            {selectedTasks.length > 0 ? (
+              <View style={styles.listGap}>
+                <Text style={[styles.groupHeading, { color: palette.primary }]}>
+                  Scheduled Tasks ({selectedTasks.length})
+                </Text>
+                {selectedTasks.map((task) => (
+                  <View key={task.id} style={styles.taskRowWrap}>
+                    <TaskCard
+                      task={task}
+                      timeZone={timeZone}
+                      startOfTodayIso={boundaries.startOfTodayIso}
+                      folderMap={folderMap}
+                      tagMap={tagMap}
+                      onPress={() =>
+                        router.push({ pathname: '/tasks/[id]', params: { id: task.id } })
+                      }
+                      onToggleComplete={() =>
+                        updateTask.mutate({
+                          id: task.id,
+                          input: {
+                            status: task.status === 'completed' ? 'todo' : 'completed',
+                          },
+                        })
+                      }
+                    />
+                    <Pressable
+                      onPress={() => {
+                        setEditingTask(task);
+                        setFormOpen(true);
+                      }}
+                      style={[
+                        styles.reschedulePill,
+                        { backgroundColor: palette.surface, borderColor: palette.border },
+                      ]}
+                    >
+                      <Ionicons name="calendar-outline" size={14} color={palette.primary} />
+                      <Text style={[styles.rescheduleText, { color: palette.primary }]}>
+                        Reschedule / Edit
+                      </Text>
+                    </Pressable>
+                  </View>
+                ))}
+              </View>
+            ) : null}
           </View>
         )}
       </ScrollView>
+
+      {/* Revision Reschedule Modal */}
+      <Modal
+        visible={Boolean(rescheduleTarget)}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setRescheduleTarget(null)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { backgroundColor: palette.surface }]}>
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, { color: palette.text }]}>
+                Reschedule Revision
+              </Text>
+              <Pressable onPress={() => setRescheduleTarget(null)}>
+                <Ionicons name="close" size={22} color={palette.textMuted} />
+              </Pressable>
+            </View>
+            <Text style={{ color: palette.textMuted, fontSize: 13 }}>
+              {rescheduleTarget?.sourceTitle}
+            </Text>
+            {revisionActionError ? <ErrorMessage message={revisionActionError} /> : null}
+            <View style={styles.snoozeRow}>
+              {[1, 3, 7].map((days) => (
+                <SecondaryButton
+                  key={days}
+                  label={`+${days}d`}
+                  disabled={rescheduleRevision.isPending}
+                  onPress={() => void handleSnoozeRevisionDays(days)}
+                  style={{ flex: 1 }}
+                />
+              ))}
+            </View>
+            <DatePickerField
+              label="Or pick a specific date"
+              valueIso={customRevisionDateIso}
+              onChangeIso={setCustomRevisionDateIso}
+            />
+            <View style={styles.modalActions}>
+              <SecondaryButton
+                label="Cancel"
+                onPress={() => setRescheduleTarget(null)}
+                style={{ flex: 1 }}
+              />
+              <PrimaryButton
+                label="Save Date"
+                loading={rescheduleRevision.isPending}
+                disabled={!customRevisionDateIso || rescheduleRevision.isPending}
+                onPress={() => void handleSaveCustomRevisionDate()}
+                style={{ flex: 1 }}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       {/* Task Create / Reschedule Modal */}
       <TaskFormModal
@@ -796,4 +1123,25 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   modalActions: { flexDirection: 'row', gap: 10, paddingTop: 4 },
+  feedbackBanner: {
+    padding: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  groupHeading: { fontSize: 13, fontWeight: '700', marginTop: 4 },
+  revCardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  revBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#8b5cf6',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  revBadgeText: { color: '#ffffff', fontSize: 10, fontWeight: '700' },
+  revTitle: { fontSize: 15, fontWeight: '700' },
+  revActionsRow: { flexDirection: 'row', gap: 8, marginTop: 4 },
+  smallRevBtn: { minHeight: 36, paddingHorizontal: 12, paddingVertical: 6 },
+  snoozeRow: { flexDirection: 'row', gap: 8 },
 });

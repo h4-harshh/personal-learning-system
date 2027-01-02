@@ -1,23 +1,37 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
+import { useState } from 'react';
+import { Pressable } from 'react-native';
+import { GlobalSearchModal } from '../../src/features/search/components/GlobalSearchModal';
 import { useMobileTheme } from '../../src/theme/colors';
 
 export default function TabsLayout() {
   const { palette } = useMobileTheme();
+  const [searchOpen, setSearchOpen] = useState(false);
 
   return (
-    <Tabs
-      screenOptions={{
-        headerStyle: { backgroundColor: palette.surface },
-        headerTintColor: palette.text,
-        tabBarStyle: {
-          backgroundColor: palette.surface,
-          borderTopColor: palette.border,
-        },
-        tabBarActiveTintColor: palette.primary,
-        tabBarInactiveTintColor: palette.textMuted,
-      }}
-    >
+    <>
+      <Tabs
+        screenOptions={{
+          headerStyle: { backgroundColor: palette.surface },
+          headerTintColor: palette.text,
+          headerRight: () => (
+            <Pressable
+              accessibilityLabel="Global search"
+              onPress={() => setSearchOpen(true)}
+              style={{ paddingHorizontal: 14, paddingVertical: 6 }}
+            >
+              <Ionicons name="search-outline" size={22} color={palette.text} />
+            </Pressable>
+          ),
+          tabBarStyle: {
+            backgroundColor: palette.surface,
+            borderTopColor: palette.border,
+          },
+          tabBarActiveTintColor: palette.primary,
+          tabBarInactiveTintColor: palette.textMuted,
+        }}
+      >
       <Tabs.Screen
         name="index"
         options={{
@@ -83,6 +97,8 @@ export default function TabsLayout() {
           ),
         }}
       />
-    </Tabs>
+      </Tabs>
+      <GlobalSearchModal visible={searchOpen} onClose={() => setSearchOpen(false)} />
+    </>
   );
 }

@@ -485,7 +485,19 @@ export default function SettingsTabScreen() {
         />
       </Card>
 
-      {/* 7. Account */}
+      {/* 7. Data Import & Export */}
+      <Card>
+        <Text style={[styles.sectionTitle, { color: palette.text }]}>Data Import & Export</Text>
+        <Text style={{ color: palette.textMuted, fontSize: 13 }}>
+          Import learning plans from CSV/Excel or export your Tasks, Roadmaps, Notes, and Revisions.
+        </Text>
+        <SecondaryButton
+          label="Open Import & Export"
+          onPress={() => router.push('/import-export' as Href)}
+        />
+      </Card>
+
+      {/* 8. Account */}
       <Card>
         <Text style={[styles.sectionTitle, { color: palette.text }]}>Account</Text>
         <View style={styles.row}>

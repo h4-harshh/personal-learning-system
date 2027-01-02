@@ -4,7 +4,8 @@ export type OfflineEntityType =
   | 'tag'
   | 'roadmap'
   | 'roadmap_node'
-  | 'note';
+  | 'note'
+  | 'revision';
 
 export type SyncEntityStatus = 'synced' | 'pending' | 'failed' | 'conflict';
 export type QueueOperationType = 'create' | 'update' | 'delete';

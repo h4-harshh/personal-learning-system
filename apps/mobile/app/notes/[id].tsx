@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { BackHandler, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   AppHeader,
@@ -9,10 +9,17 @@ import {
   ScreenContainer,
   SecondaryButton,
 } from '../../src/components/ui';
+import { useFoldersList } from '../../src/features/folders/hooks/useFolders';
 import { MarkdownPreview } from '../../src/features/notes/components/MarkdownPreview';
+import { NoteAssociationsModal } from '../../src/features/notes/components/NoteAssociationsModal';
 import { useNoteAutosave } from '../../src/features/notes/hooks/useNoteAutosave';
 import { useNoteDetail } from '../../src/features/notes/hooks/useNotes';
+import { useSyncStore } from '../../src/features/offline/store/sync-store';
+import { useRoadmapsList, useRoadmapsNodeTrees } from '../../src/features/roadmaps/hooks/useRoadmaps';
+import { useTagsList } from '../../src/features/tags/hooks/useTags';
+import { useTasksList } from '../../src/features/tasks/hooks/useTasks';
 import { useMobileTheme } from '../../src/theme/colors';
+import { flattenRoadmapTree } from '../../src/utils/roadmap-helpers';
 
 const TOOLBAR_SNIPPETS: Array<{ label: string; snippet: string }> = [
   { label: 'H1', snippet: '\n# ' },
@@ -34,7 +41,29 @@ export default function NoteEditorScreen() {
 
   const noteQuery = useNoteDetail(id);
   const autosave = useNoteAutosave(noteQuery.data ?? null);
+  const isOnline = useSyncStore((s) => s.isOnline);
+  const foldersQuery = useFoldersList();
+  const tagsQuery = useTagsList();
+  const tasksQuery = useTasksList({ page: 1, limit: 100 });
+  const roadmapsQuery = useRoadmapsList();
+  const roadmapIds = useMemo(
+    () => (roadmapsQuery.data ?? []).map((r) => r.id),
+    [roadmapsQuery.data],
+  );
+  const trees = useRoadmapsNodeTrees(roadmapIds);
+  const topicOptions = useMemo(
+    () =>
+      trees.flatMap((t) =>
+        flattenRoadmapTree(t.data ?? []).map(({ node }) => ({
+          id: node.id,
+          title: node.title,
+        })),
+      ),
+    [trees],
+  );
+
   const [mode, setMode] = useState<'edit' | 'preview'>('edit');
+  const [associationsOpen, setAssociationsOpen] = useState(false);
 
   const handleBack = useCallback(async () => {
     await autosave.flushPendingSave();
@@ -80,6 +109,12 @@ export default function NoteEditorScreen() {
             ? 'Save failed'
             : 'Up to date';
 
+  const note = noteQuery.data;
+  const folderNameById = new Map((foldersQuery.data ?? []).map((f) => [f.id, f.name]));
+  const tagNameById = new Map((tagsQuery.data ?? []).map((t) => [t.id, t.name]));
+  const taskTitleById = new Map((tasksQuery.data?.items ?? []).map((t) => [t.id, t.title]));
+  const topicTitleById = new Map(topicOptions.map((t) => [t.id, t.title]));
+
   return (
     <ScreenContainer keyboardAware>
       <AppHeader
@@ -87,13 +122,45 @@ export default function NoteEditorScreen() {
         subtitle={statusText}
         onBack={() => void handleBack()}
         rightAction={
-          <SecondaryButton
-            label={mode === 'edit' ? 'Preview' : 'Edit'}
-            onPress={() => setMode((m) => (m === 'edit' ? 'preview' : 'edit'))}
-            style={styles.modeBtn}
-          />
+          <View style={styles.headerActions}>
+            <SecondaryButton
+              label="Links"
+              onPress={() => setAssociationsOpen(true)}
+              style={styles.modeBtn}
+            />
+            <SecondaryButton
+              label={mode === 'edit' ? 'Preview' : 'Edit'}
+              onPress={() => setMode((m) => (m === 'edit' ? 'preview' : 'edit'))}
+              style={styles.modeBtn}
+            />
+          </View>
         }
       />
+
+      <Pressable
+        onPress={() => setAssociationsOpen(true)}
+        style={[
+          styles.linksBar,
+          { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
+        ]}
+      >
+        <Text style={[styles.linksBarText, { color: palette.textMuted }]} numberOfLines={2}>
+          {[
+            note.taskId ? `Task: ${taskTitleById.get(note.taskId) ?? 'Linked'}` : null,
+            note.roadmapNodeId
+              ? `Topic: ${topicTitleById.get(note.roadmapNodeId) ?? 'Linked'}`
+              : null,
+            note.folderIds.length > 0
+              ? `Folders: ${note.folderIds.map((fid) => folderNameById.get(fid) ?? 'Folder').join(', ')}`
+              : null,
+            note.tagIds.length > 0
+              ? `Tags: ${note.tagIds.map((tid) => `#${tagNameById.get(tid) ?? 'tag'}`).join(' ')}`
+              : null,
+          ]
+            .filter(Boolean)
+            .join(' • ') || 'Tap to manage folder, tag, task & topic links'}
+        </Text>
+      </Pressable>
 
       {autosave.status === 'error' && autosave.errorMessage ? (
         <View style={styles.errorWrap}>
@@ -164,12 +231,32 @@ export default function NoteEditorScreen() {
           </Card>
         </ScrollView>
       )}
+
+      <NoteAssociationsModal
+        visible={associationsOpen}
+        note={note}
+        folders={foldersQuery.data ?? []}
+        tags={tagsQuery.data ?? []}
+        tasks={tasksQuery.data?.items ?? []}
+        topicOptions={topicOptions}
+        isOnline={isOnline}
+        onClose={() => setAssociationsOpen(false)}
+      />
     </ScreenContainer>
   );
 }
 
 const styles = StyleSheet.create({
+  headerActions: { flexDirection: 'row', gap: 6 },
   modeBtn: { height: 36, paddingHorizontal: 12 },
+  linksBar: {
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    marginBottom: 8,
+  },
+  linksBarText: { fontSize: 12, fontWeight: '500' },
   errorWrap: { marginBottom: 10 },
   titleInput: {
     fontSize: 20,

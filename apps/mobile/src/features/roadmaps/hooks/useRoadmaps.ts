@@ -7,7 +7,7 @@ import type {
   UpdateRoadmapNodeRequest,
   UpdateRoadmapRequest,
 } from '@pls/shared-types';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../../lib/api';
 import {
   readThroughCacheEntity,
@@ -65,6 +65,21 @@ export function useRoadmapNodesTree(roadmapId: string) {
         async () => (await apiClient.getRoadmapNodesTree(roadmapId)).data,
         roadmapId,
       ),
+  });
+}
+
+export function useRoadmapsNodeTrees(roadmapIds: string[]) {
+  return useQueries({
+    queries: roadmapIds.map((id) => ({
+      queryKey: roadmapKeys.nodes(id),
+      enabled: id.length > 0,
+      queryFn: () =>
+        readThroughCacheList<RoadmapNodeTree>(
+          'roadmap_node',
+          async () => (await apiClient.getRoadmapNodesTree(id)).data,
+          id,
+        ),
+    })),
   });
 }
 
