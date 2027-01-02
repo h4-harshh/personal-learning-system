@@ -253,6 +253,9 @@ export function createMobileApiClient(deps: MobileApiDeps = {}) {
 
   return {
     client,
+    baseUrl,
+    getHeaders: buildHeaders,
+    refreshAccessToken: refreshAccessTokenSingleFlight,
     bootstrapSession,
     loginSession,
     registerSession,

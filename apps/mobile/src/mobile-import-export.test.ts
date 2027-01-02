@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { ApiClientError, createApiClient } from '@pls/api-client';
-import type { ImportPreviewResult } from '@pls/shared-types';
+import type { ImportPreviewResponse, ImportPreviewResult } from '@pls/shared-types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { mockFileState, shareAsyncMock, isAvailableAsyncMock } = vi.hoisted(() => ({
@@ -12,15 +14,35 @@ const { mockFileState, shareAsyncMock, isAvailableAsyncMock } = vi.hoisted(() =>
   isAvailableAsyncMock: vi.fn(async () => true),
 }));
 
+vi.mock('expo-sqlite', () => ({
+  openDatabaseAsync: vi.fn(),
+}));
+
+vi.mock('expo-network', () => ({
+  getNetworkStateAsync: vi.fn(async () => ({ isConnected: true, isInternetReachable: true })),
+  addNetworkStateListener: vi.fn(() => ({ remove: vi.fn() })),
+}));
+
+vi.mock('expo-secure-store', () => ({
+  getItemAsync: vi.fn(async () => null),
+  setItemAsync: vi.fn(async () => undefined),
+  deleteItemAsync: vi.fn(async () => undefined),
+}));
+
 vi.mock('expo-document-picker', () => ({
   getDocumentAsync: vi.fn(),
+}));
+
+vi.mock('expo-file-system/legacy', () => ({
+  FileSystemUploadType: { BINARY_CONTENT: 0, MULTIPART: 1 },
+  uploadAsync: vi.fn(async () => ({ status: 200, body: '{}', headers: {} })),
 }));
 
 vi.mock('expo-file-system', () => {
   class MockFile {
     uri: string;
-    constructor(_base: unknown, name: string) {
-      this.uri = `file:///cache/${name}`;
+    constructor(_base: unknown, name?: string) {
+      this.uri = name ? `file:///cache/${name}` : 'file:///cache/mock.csv';
     }
     get exists() {
       return mockFileState.exists;
@@ -52,7 +74,11 @@ vi.mock('expo-sharing', () => ({
   shareAsync: shareAsyncMock,
 }));
 
-import { saveAndShareBinaryFile } from './features/import-export/services/mobile-file-service';
+import {
+  saveAndShareBinaryFile,
+  uploadImportSpreadsheet,
+} from './features/import-export/services/mobile-file-service';
+import { NetworkRequestError } from './lib/api';
 import {
   buildExportFilename,
   buildImportFormData,
@@ -206,5 +232,98 @@ describe('M5.12 mobile import & export', () => {
         mimeType: 'text/csv',
       }),
     ).rejects.toThrow('Disk full');
+  });
+
+  it('uploads CSV and XLSX preview requests without manual Content-Type, refreshes on 401, and distinguishes API errors from network errors', async () => {
+    const calls: Array<{ url: string; headers: Record<string, string>; name: string }> = [];
+    const previewBody: ImportPreviewResponse = {
+      success: true,
+      data: {
+        valid: true,
+        totalRows: 2,
+        summary: {
+          roadmapsToCreate: 1,
+          topicsToCreate: 1,
+          tasksToCreate: 2,
+          duplicateCount: 0,
+        },
+        rows: [],
+        errors: [],
+        duplicates: [],
+      },
+    };
+
+    const refreshMock = vi.fn(async () => 'fresh-token');
+    let attempt = 0;
+
+    const csvRes = await uploadImportSpreadsheet<ImportPreviewResponse>(
+      '/api/v1/import-export/import/preview',
+      { uri: 'file:///cache/plan.csv', name: 'plan.csv', mimeType: 'text/csv' },
+      {
+        baseUrl: 'https://pls-server-ffmx.onrender.com',
+        getHeaders: () => ({
+          Authorization: 'Bearer expired-token',
+          'x-client-platform': 'mobile',
+        }),
+        refreshAccessToken: refreshMock,
+        executeUpload: async (url, file, headers) => {
+          attempt += 1;
+          calls.push({ url, headers, name: file.name });
+          if (attempt === 1) {
+            return { status: 401, body: JSON.stringify({ success: false, error: { code: 'UNAUTHORIZED', message: 'Expired' } }) };
+          }
+          return { status: 200, body: JSON.stringify(previewBody) };
+        },
+      },
+    );
+
+    expect(csvRes.data.totalRows).toBe(2);
+    expect(refreshMock).toHaveBeenCalledTimes(1);
+    expect(calls[0]?.url).toBe('https://pls-server-ffmx.onrender.com/api/v1/import-export/import/preview');
+    expect(calls[0]?.headers['Content-Type']).toBeUndefined();
+    expect(calls[1]?.headers.Authorization).toBe('Bearer fresh-token');
+
+    await expect(
+      uploadImportSpreadsheet<ImportPreviewResponse>(
+        '/api/v1/import-export/import/preview',
+        { uri: 'file:///cache/plan.xlsx', name: 'plan.xlsx' },
+        {
+          baseUrl: 'https://pls-server-ffmx.onrender.com',
+          getHeaders: () => ({ 'x-client-platform': 'mobile' }),
+          refreshAccessToken: async () => null,
+          executeUpload: async () => ({
+            status: 400,
+            body: JSON.stringify({
+              success: false,
+              error: { code: 'INVALID_SPREADSHEET', message: 'Missing required column' },
+            }),
+          }),
+        },
+      ),
+    ).rejects.toMatchObject({
+      statusCode: 400,
+      message: 'Missing required column',
+    });
+
+    await expect(
+      uploadImportSpreadsheet<ImportPreviewResponse>(
+        '/api/v1/import-export/import/preview',
+        { uri: 'file:///cache/plan.csv', name: 'plan.csv' },
+        {
+          baseUrl: 'https://pls-server-ffmx.onrender.com',
+          getHeaders: () => ({ 'x-client-platform': 'mobile' }),
+          refreshAccessToken: async () => null,
+          executeUpload: async () => {
+            throw new Error('Socket closed');
+          },
+        },
+      ),
+    ).rejects.toBeInstanceOf(NetworkRequestError);
+  });
+
+  it('exposes the shared Import action in the main tabs header layout', () => {
+    const layoutSource = readFileSync(resolve(process.cwd(), 'app/(tabs)/_layout.tsx'), 'utf8');
+    expect(layoutSource).toContain("router.push('/import-export?section=import'");
+    expect(layoutSource).toContain('accessibilityLabel="Import learning plan"');
   });
 });

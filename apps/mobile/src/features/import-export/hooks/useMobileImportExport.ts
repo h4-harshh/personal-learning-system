@@ -1,14 +1,22 @@
-import type { ExportDataType, ExportFormat } from '@pls/shared-types';
+import { API_ROUTES } from '@pls/config';
+import type {
+  ExportDataType,
+  ExportFormat,
+  ImportConfirmResponse,
+  ImportPreviewResponse,
+} from '@pls/shared-types';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient, NetworkRequestError } from '../../../lib/api';
 import { useSyncStore } from '../../offline/store/sync-store';
 import { revisionKeys } from '../../revisions/hooks/useRevisions';
 import { roadmapKeys } from '../../roadmaps/hooks/useRoadmaps';
 import { taskKeys } from '../../tasks/hooks/useTasks';
-import { saveAndShareBinaryFile } from '../services/mobile-file-service';
+import {
+  saveAndShareBinaryFile,
+  uploadImportSpreadsheet,
+} from '../services/mobile-file-service';
 import {
   buildExportFilename,
-  buildImportFormData,
   buildTemplateFilename,
   getMimeTypeForFormat,
   type SelectedImportFile,
@@ -26,8 +34,11 @@ export function usePreviewImport() {
   return useMutation({
     mutationFn: async (file: SelectedImportFile) => {
       assertOnline();
-      const formData = buildImportFormData(file);
-      return (await apiClient.previewImport(formData)).data;
+      const res = await uploadImportSpreadsheet<ImportPreviewResponse>(
+        `${API_ROUTES.importExport}/import/preview`,
+        file,
+      );
+      return res.data;
     },
   });
 }
@@ -43,8 +54,11 @@ export function useConfirmImport() {
       skipDuplicates: boolean;
     }) => {
       assertOnline();
-      const formData = buildImportFormData(file);
-      return (await apiClient.confirmImport(formData, skipDuplicates)).data;
+      const res = await uploadImportSpreadsheet<ImportConfirmResponse>(
+        `${API_ROUTES.importExport}/import/confirm?skipDuplicates=${String(skipDuplicates)}`,
+        file,
+      );
+      return res.data;
     },
     onSuccess: async () => {
       await Promise.all([

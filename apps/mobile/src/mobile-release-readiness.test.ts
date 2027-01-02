@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import type { Task } from '@pls/shared-types';
 import {
@@ -189,5 +191,32 @@ describe('M5.6 Android Release Readiness', () => {
       true,
     );
     expect(userPreferencesSchema.shape.revisionIntervals.safeParse([1, 3, 3]).success).toBe(false);
+  });
+
+  it('verifies Android app.json, eas.json profiles, and root Stack navigation configuration', () => {
+    const appJson = JSON.parse(readFileSync(resolve(process.cwd(), 'app.json'), 'utf8')) as {
+      expo: {
+        version: string;
+        android: { package: string; versionCode: number; permissions: string[] };
+        plugins: unknown[];
+      };
+    };
+    expect(appJson.expo.android.package).toBe('com.pls.mobile');
+    expect(appJson.expo.android.versionCode).toBeGreaterThanOrEqual(1);
+    expect(appJson.expo.android.permissions).toContain('POST_NOTIFICATIONS');
+
+    const easJson = JSON.parse(readFileSync(resolve(process.cwd(), 'eas.json'), 'utf8')) as {
+      build: Record<string, { env?: Record<string, string>; android?: { buildType?: string } }>;
+    };
+    for (const profile of ['development', 'preview', 'production']) {
+      expect(easJson.build[profile]?.env?.EXPO_PUBLIC_API_BASE_URL).toBe(
+        'https://pls-server-ffmx.onrender.com',
+      );
+    }
+    expect(easJson.build.production?.android?.buildType).toBe('app-bundle');
+
+    const rootLayout = readFileSync(resolve(process.cwd(), 'app/_layout.tsx'), 'utf8');
+    expect(rootLayout).toContain('<Stack screenOptions={{ headerShown: false }} />');
+    expect(rootLayout).not.toContain('<Slot />');
   });
 });

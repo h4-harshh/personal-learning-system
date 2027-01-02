@@ -5,7 +5,7 @@ import type {
   ImportConfirmResult,
   ImportPreviewResult,
 } from '@pls/shared-types';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import {
@@ -55,8 +55,10 @@ function getFriendlyError(err: unknown, fallback: string): string {
 
 export default function ImportExportScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ section?: string }>();
   const { palette } = useMobileTheme();
   const isOnline = useSyncStore((s) => s.isOnline);
+  const focusImport = params.section === 'import';
 
   // Import state
   const [selectedFile, setSelectedFile] = useState<SelectedImportFile | null>(null);
@@ -165,7 +167,7 @@ export default function ImportExportScreen() {
   return (
     <ScreenContainer scrollable>
       <AppHeader
-        title="Import & Export"
+        title={focusImport ? 'Import Learning Plan' : 'Import & Export'}
         subtitle="CSV and Excel learning plans & backups"
         onBack={() => router.back()}
       />

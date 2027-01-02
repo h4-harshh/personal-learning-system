@@ -1,6 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import * as Notifications from 'expo-notifications';
-import { type Href, Slot, useRouter, useSegments } from 'expo-router';
+import { type Href, Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -53,11 +53,6 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       if (!target) return;
       if (target.taskId) {
         router.push({ pathname: '/tasks/[id]', params: { id: target.taskId } });
-      } else if (target.roadmapNodeId) {
-        router.push({
-          pathname: '/roadmaps/topic/[nodeId]',
-          params: { nodeId: target.roadmapNodeId },
-        } as Href);
       } else {
         router.push('/revisions' as Href);
       }
@@ -118,7 +113,7 @@ export default function RootLayout() {
       <QueryClientProvider client={mobileQueryClient}>
         <StatusBar style={isDark ? 'light' : 'dark'} />
         <AuthGate>
-          <Slot />
+          <Stack screenOptions={{ headerShown: false }} />
         </AuthGate>
       </QueryClientProvider>
     </SafeAreaProvider>
