@@ -101,23 +101,25 @@ export function useUpdateTag() {
 
       if (!userId) throw new NetworkRequestError('Cannot update tag offline without user.');
       const db = await getOfflineDb();
-      const existing = (await getCachedEntityById<Tag>(db, userId, 'tag', id))?.item;
+      const cachedEntry = await getCachedEntityById<Tag>(db, userId, 'tag', id);
+      const existing = cachedEntry?.item;
       if (!existing) throw new NetworkRequestError('Tag not found in offline cache.');
 
+      const baseServerUpdatedAt = cachedEntry?.serverUpdatedAt ?? existing.updatedAt;
       const updatedTag: Tag = {
         ...existing,
         ...input,
         color: input.color === null ? undefined : (input.color ?? existing.color),
         updatedAt: new Date().toISOString(),
       };
-      await upsertLocalEntity(db, userId, 'tag', updatedTag, 'pending', null, existing.updatedAt);
+      await upsertLocalEntity(db, userId, 'tag', updatedTag, 'pending', null, baseServerUpdatedAt);
       await enqueueSyncOperation(db, {
         userId,
         entityType: 'tag',
         operation: 'update',
         entityId: id,
         payload: input as unknown as Record<string, unknown>,
-        baseUpdatedAt: existing.updatedAt,
+        baseUpdatedAt: baseServerUpdatedAt,
       });
       await refreshSyncStatus();
       useSyncStore.getState().bumpLocalVersion();

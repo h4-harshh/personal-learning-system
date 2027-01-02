@@ -135,9 +135,11 @@ export function useUpdateFolder() {
 
       if (!userId) throw new NetworkRequestError('Cannot update folder offline without user.');
       const db = await getOfflineDb();
-      const existing = (await getCachedEntityById<Folder>(db, userId, 'folder', id))?.item;
+      const cachedEntry = await getCachedEntityById<Folder>(db, userId, 'folder', id);
+      const existing = cachedEntry?.item;
       if (!existing) throw new NetworkRequestError('Folder not found in offline cache.');
 
+      const baseServerUpdatedAt = cachedEntry?.serverUpdatedAt ?? existing.updatedAt;
       const updatedFolder: Folder = {
         ...existing,
         ...input,
@@ -147,14 +149,14 @@ export function useUpdateFolder() {
         icon: input.icon === null ? undefined : (input.icon ?? existing.icon),
         updatedAt: new Date().toISOString(),
       };
-      await upsertLocalEntity(db, userId, 'folder', updatedFolder, 'pending', null, existing.updatedAt);
+      await upsertLocalEntity(db, userId, 'folder', updatedFolder, 'pending', null, baseServerUpdatedAt);
       await enqueueSyncOperation(db, {
         userId,
         entityType: 'folder',
         operation: 'update',
         entityId: id,
         payload: input as unknown as Record<string, unknown>,
-        baseUpdatedAt: existing.updatedAt,
+        baseUpdatedAt: baseServerUpdatedAt,
       });
       await refreshSyncStatus();
       useSyncStore.getState().bumpLocalVersion();

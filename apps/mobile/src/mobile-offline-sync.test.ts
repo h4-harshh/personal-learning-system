@@ -432,6 +432,71 @@ describe('M5.5 Offline SQLite Schema, Reads, Writes & Sync Engine', () => {
     expect(conflictClient.updateTask).toHaveBeenCalledTimes(1);
   });
 
+  it('does not trigger a false conflict when updating an offline-created note in the same sync cycle', async () => {
+    const localNoteId = 'local-note-offline-edit';
+    const localCreatedAt = '2026-06-01T09:00:00.000Z';
+    const serverCreatedAt = '2026-06-01T12:00:00.000Z';
+
+    await enqueueSyncOperation(executor, {
+      userId: 'user-1',
+      entityType: 'note',
+      operation: 'create',
+      entityId: localNoteId,
+      payload: { title: 'Draft', content: 'v1', taskId: 'srv-task-1' },
+    });
+    await enqueueSyncOperation(executor, {
+      userId: 'user-1',
+      entityType: 'note',
+      operation: 'update',
+      entityId: localNoteId,
+      payload: { content: 'v2 after autosave' },
+      baseUpdatedAt: localCreatedAt,
+    });
+
+    const noteClient = {
+      createNote: vi.fn(async () => ({
+        success: true,
+        data: makeNote({
+          id: 'srv-note-new',
+          title: 'Draft',
+          content: 'v1',
+          updatedAt: serverCreatedAt,
+        }),
+      })),
+      getNote: vi.fn(async () => ({
+        success: true,
+        data: makeNote({
+          id: 'srv-note-new',
+          title: 'Draft',
+          content: 'v1',
+          updatedAt: serverCreatedAt,
+        }),
+      })),
+      updateNote: vi.fn(async (_id: string, body: { content?: string }) => ({
+        success: true,
+        data: makeNote({
+          id: 'srv-note-new',
+          title: 'Draft',
+          content: body.content ?? 'v2 after autosave',
+          updatedAt: '2026-06-01T12:00:01.000Z',
+        }),
+      })),
+    } as unknown as ApiClient;
+
+    const result = await processSyncQueue({
+      db: executor,
+      userId: 'user-1',
+      client: noteClient,
+      isOnline: true,
+    });
+
+    expect(result.conflicts).toBe(0);
+    expect(result.succeeded).toBe(2);
+    expect(result.syncedEntityTypes).toEqual(['note']);
+    expect(noteClient.updateNote).toHaveBeenCalledTimes(1);
+    expect(await listQueueItems(executor, 'user-1')).toHaveLength(0);
+  });
+
   it('keeps Dashboard useFocusEffect refetch callback free of unstable query result dependencies', () => {
     const dashboardSource = readFileSync(
       resolve(__dirname, '../app/(tabs)/index.tsx'),

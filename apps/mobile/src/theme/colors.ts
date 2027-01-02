@@ -1,4 +1,6 @@
+import type { ThemePreference } from '@pls/shared-types';
 import { useColorScheme } from 'react-native';
+import { useAuthStore } from '../store/auth';
 
 export interface MobilePalette {
   background: string;
@@ -45,11 +47,25 @@ export const DARK_PALETTE: MobilePalette = {
   inputBg: '#0f172a',
 };
 
-export function useMobileTheme(): { palette: MobilePalette; isDark: boolean } {
-  const scheme = useColorScheme();
-  const isDark = scheme === 'dark';
+export function resolveThemeMode(
+  themePreference?: ThemePreference | null,
+  systemScheme?: 'light' | 'dark' | null,
+): { palette: MobilePalette; isDark: boolean } {
+  const isDark =
+    themePreference === 'dark'
+      ? true
+      : themePreference === 'light'
+        ? false
+        : systemScheme === 'dark';
+
   return {
     palette: isDark ? DARK_PALETTE : LIGHT_PALETTE,
     isDark,
   };
+}
+
+export function useMobileTheme(): { palette: MobilePalette; isDark: boolean } {
+  const scheme = useColorScheme();
+  const themePreference = useAuthStore((s) => s.user?.preferences.theme);
+  return resolveThemeMode(themePreference, scheme);
 }

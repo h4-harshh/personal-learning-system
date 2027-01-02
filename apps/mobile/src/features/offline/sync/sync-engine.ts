@@ -11,6 +11,7 @@ import type {
 } from '@pls/shared-types';
 import { NetworkRequestError } from '../../../lib/api';
 import type { SqliteExecutor } from '../db/offline-db';
+import type { OfflineEntityType } from '../db/schema';
 import {
   isLocalEntityId,
   listQueueItems,
@@ -23,11 +24,20 @@ import {
 
 export const MAX_SYNC_RETRIES = 5;
 
+export function logSyncTiming(event: string, metrics: Record<string, string | number | boolean>): void {
+  const isDev =
+    typeof __DEV__ !== 'undefined' ? __DEV__ : process.env.NODE_ENV !== 'production';
+  if (isDev && process.env.NODE_ENV !== 'test') {
+    console.info(`[PLS Sync] ${event}`, metrics);
+  }
+}
+
 export interface SyncCycleResult {
   processed: number;
   succeeded: number;
   conflicts: number;
   failed: number;
+  syncedEntityTypes: OfflineEntityType[];
   stoppedOnAuthError: boolean;
   stoppedOffline: boolean;
 }
@@ -100,6 +110,7 @@ async function checkUpdateConflict(
   const baseMs = new Date(row.base_updated_at).getTime();
   if (Number.isNaN(baseMs)) return { conflict: false };
 
+  const startMs = Date.now();
   let serverEntity: { updatedAt?: string } | null = null;
 
   if (row.entity_type === 'task') {
@@ -113,14 +124,37 @@ async function checkUpdateConflict(
     serverEntity = tags.find((t) => t.id === targetId) ?? null;
   }
 
-  if (serverEntity?.updatedAt) {
-    const serverMs = new Date(serverEntity.updatedAt).getTime();
-    if (!Number.isNaN(serverMs) && serverMs > baseMs) {
-      return { conflict: true, serverSnapshot: serverEntity };
-    }
+  const hasConflict = Boolean(
+    serverEntity?.updatedAt &&
+      !Number.isNaN(new Date(serverEntity.updatedAt).getTime()) &&
+      new Date(serverEntity.updatedAt).getTime() > baseMs,
+  );
+
+  logSyncTiming('conflict_check', {
+    entityType: row.entity_type,
+    durationMs: Date.now() - startMs,
+    conflict: hasConflict,
+  });
+
+  if (hasConflict) {
+    return { conflict: true, serverSnapshot: serverEntity };
   }
 
   return { conflict: false };
+}
+
+async function syncPendingBaseTimestampAfterCreate(
+  db: SqliteExecutor,
+  userId: string,
+  entityType: OfflineEntityType,
+  localEntityId: string,
+  createdUpdatedAt: string,
+): Promise<void> {
+  await db.runAsync(
+    `UPDATE sync_queue SET base_updated_at = ?
+     WHERE user_id = ? AND entity_type = ? AND entity_id = ? AND operation = 'update' AND status = 'pending';`,
+    [createdUpdatedAt, userId, entityType, localEntityId],
+  );
 }
 
 async function executeQueueItem(
@@ -129,53 +163,67 @@ async function executeQueueItem(
   row: SyncQueueRow,
   client: ApiClient,
   forceOverwrite: boolean,
+  createdInCycle: Set<string>,
 ): Promise<'synced' | 'conflict'> {
   const rawPayload = JSON.parse(row.payload_json) as Record<string, unknown>;
   const payload = await resolvePayloadIds(db, userId, rawPayload);
 
   if (row.operation === 'create') {
+    const apiStart = Date.now();
     if (row.entity_type === 'task') {
       const created = (await client.createTask(payload as unknown as CreateTaskRequest)).data;
+      logSyncTiming('api_create', { entityType: 'task', durationMs: Date.now() - apiStart });
       await saveIdMapping(db, userId, 'task', row.entity_id, created.id);
+      await syncPendingBaseTimestampAfterCreate(db, userId, 'task', row.entity_id, created.updatedAt);
       await db.runAsync('DELETE FROM cached_entities WHERE user_id = ? AND entity_type = ? AND id = ?;', [
         userId,
         'task',
         row.entity_id,
       ]);
       await upsertLocalEntity(db, userId, 'task', created, 'synced', null, created.updatedAt);
+      createdInCycle.add(`task:${row.entity_id}`);
       return 'synced';
     }
     if (row.entity_type === 'note') {
       const created = (await client.createNote(payload as unknown as CreateNoteRequest)).data;
+      logSyncTiming('api_create', { entityType: 'note', durationMs: Date.now() - apiStart });
       await saveIdMapping(db, userId, 'note', row.entity_id, created.id);
+      await syncPendingBaseTimestampAfterCreate(db, userId, 'note', row.entity_id, created.updatedAt);
       await db.runAsync('DELETE FROM cached_entities WHERE user_id = ? AND entity_type = ? AND id = ?;', [
         userId,
         'note',
         row.entity_id,
       ]);
       await upsertLocalEntity(db, userId, 'note', created, 'synced', null, created.updatedAt);
+      createdInCycle.add(`note:${row.entity_id}`);
       return 'synced';
     }
     if (row.entity_type === 'folder') {
       const created = (await client.createFolder(payload as unknown as CreateFolderRequest)).data;
+      logSyncTiming('api_create', { entityType: 'folder', durationMs: Date.now() - apiStart });
       await saveIdMapping(db, userId, 'folder', row.entity_id, created.id);
+      await syncPendingBaseTimestampAfterCreate(db, userId, 'folder', row.entity_id, created.updatedAt);
       await db.runAsync('DELETE FROM cached_entities WHERE user_id = ? AND entity_type = ? AND id = ?;', [
         userId,
         'folder',
         row.entity_id,
       ]);
       await upsertLocalEntity(db, userId, 'folder', created, 'synced', null, created.updatedAt);
+      createdInCycle.add(`folder:${row.entity_id}`);
       return 'synced';
     }
     if (row.entity_type === 'tag') {
       const created = (await client.createTag(payload as unknown as CreateTagRequest)).data;
+      logSyncTiming('api_create', { entityType: 'tag', durationMs: Date.now() - apiStart });
       await saveIdMapping(db, userId, 'tag', row.entity_id, created.id);
+      await syncPendingBaseTimestampAfterCreate(db, userId, 'tag', row.entity_id, created.updatedAt);
       await db.runAsync('DELETE FROM cached_entities WHERE user_id = ? AND entity_type = ? AND id = ?;', [
         userId,
         'tag',
         row.entity_id,
       ]);
       await upsertLocalEntity(db, userId, 'tag', created, 'synced', null, created.updatedAt);
+      createdInCycle.add(`tag:${row.entity_id}`);
       return 'synced';
     }
   }
@@ -186,7 +234,7 @@ async function executeQueueItem(
   }
 
   if (row.operation === 'update') {
-    if (!forceOverwrite) {
+    if (!forceOverwrite && !createdInCycle.has(`${row.entity_type}:${row.entity_id}`)) {
       const conflictCheck = await checkUpdateConflict(row, targetId, client);
       if (conflictCheck.conflict) {
         await db.runAsync(
@@ -260,11 +308,15 @@ export async function processSyncQueue(params: {
 }): Promise<SyncCycleResult> {
   const { db, userId, client, isOnline, now = new Date(), forceOverwriteIds, includeFailed } = params;
 
+  const cycleStart = Date.now();
+  const syncedSet = new Set<OfflineEntityType>();
+  const createdInCycle = new Set<string>();
   const result: SyncCycleResult = {
     processed: 0,
     succeeded: 0,
     conflicts: 0,
     failed: 0,
+    syncedEntityTypes: [],
     stoppedOnAuthError: false,
     stoppedOffline: false,
   };
@@ -274,7 +326,12 @@ export async function processSyncQueue(params: {
     return result;
   }
 
+  const sqlReadStart = Date.now();
   const allItems = await listQueueItems(db, userId);
+  logSyncTiming('queue_loaded', {
+    count: allItems.length,
+    sqliteMs: Date.now() - sqlReadStart,
+  });
 
   for (const item of allItems) {
     const isForce = forceOverwriteIds?.has(item.id) ?? false;
@@ -290,19 +347,34 @@ export async function processSyncQueue(params: {
     }
 
     result.processed++;
+    const opStart = Date.now();
     await db.runAsync(`UPDATE sync_queue SET status = 'processing', updated_at = ? WHERE id = ?;`, [
       now.toISOString(),
       item.id,
     ]);
 
     try {
-      const outcome = await executeQueueItem(db, userId, item, client, isForce);
+      const outcome = await executeQueueItem(
+        db,
+        userId,
+        item,
+        client,
+        isForce,
+        createdInCycle,
+      );
       if (outcome === 'conflict') {
         result.conflicts++;
       } else {
         await db.runAsync('DELETE FROM sync_queue WHERE id = ?;', [item.id]);
         result.succeeded++;
+        syncedSet.add(item.entity_type);
       }
+      logSyncTiming('op_done', {
+        entityType: item.entity_type,
+        operation: item.operation,
+        outcome,
+        durationMs: Date.now() - opStart,
+      });
     } catch (err) {
       if (err instanceof ApiClientError && err.statusCode === 401) {
         await db.runAsync(
@@ -354,9 +426,19 @@ export async function processSyncQueue(params: {
     }
   }
 
+  result.syncedEntityTypes = Array.from(syncedSet);
+
   if (result.succeeded > 0 && !result.stoppedOnAuthError && !result.stoppedOffline) {
     await setSyncMeta(db, `last_successful_sync_at:${userId}`, now.toISOString());
   }
+
+  logSyncTiming('cycle_complete', {
+    processed: result.processed,
+    succeeded: result.succeeded,
+    conflicts: result.conflicts,
+    failed: result.failed,
+    durationMs: Date.now() - cycleStart,
+  });
 
   return result;
 }

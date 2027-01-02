@@ -158,14 +158,16 @@ export function useUpdateNote() {
 
       if (!userId) throw new NetworkRequestError('Cannot update note offline without user.');
       const db = await getOfflineDb();
+      const cachedEntry = await getCachedEntityById<Note>(db, userId, 'note', id);
       const existing =
-        (await getCachedEntityById<Note>(db, userId, 'note', id))?.item ??
+        cachedEntry?.item ??
         queryClient.getQueryData<Note>(noteKeys.detail(id));
 
       if (!existing) {
         throw new NetworkRequestError('Note not available in offline cache.');
       }
 
+      const baseServerUpdatedAt = cachedEntry?.serverUpdatedAt ?? existing.updatedAt;
       const nowIso = new Date().toISOString();
       const updatedNote: Note = {
         ...existing,
@@ -173,14 +175,14 @@ export function useUpdateNote() {
         updatedAt: nowIso,
       };
 
-      await upsertLocalEntity(db, userId, 'note', updatedNote, 'pending', null, existing.updatedAt);
+      await upsertLocalEntity(db, userId, 'note', updatedNote, 'pending', null, baseServerUpdatedAt);
       await enqueueSyncOperation(db, {
         userId,
         entityType: 'note',
         operation: 'update',
         entityId: id,
         payload: input as unknown as Record<string, unknown>,
-        baseUpdatedAt: existing.updatedAt,
+        baseUpdatedAt: baseServerUpdatedAt,
       });
       await refreshSyncStatus();
       useSyncStore.getState().bumpLocalVersion();

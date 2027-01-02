@@ -58,43 +58,46 @@ export async function upsertCachedEntities<T extends { id: string; updatedAt?: s
   items: T[],
   parentScopeId: string | null = null,
 ): Promise<void> {
+  if (items.length === 0) return;
   const nowIso = new Date().toISOString();
 
-  for (const item of items) {
-    const existing = await db.getFirstAsync<{ sync_status: SyncEntityStatus }>(
-      'SELECT sync_status FROM cached_entities WHERE entity_type = ? AND id = ?;',
-      [entityType, item.id],
-    );
-
-    // Never clobber un-synced local edits/conflicts during a background read refresh
-    if (existing && existing.sync_status !== 'synced') {
-      continue;
+  await db.execAsync('BEGIN IMMEDIATE;');
+  try {
+    for (const item of items) {
+      await db.runAsync(
+        `INSERT INTO cached_entities (
+          entity_type, id, server_id, user_id, parent_scope_id,
+          data_json, server_updated_at, local_updated_at, sync_status, is_deleted
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'synced', 0)
+        ON CONFLICT(entity_type, id) DO UPDATE SET
+          server_id = excluded.server_id,
+          parent_scope_id = COALESCE(excluded.parent_scope_id, cached_entities.parent_scope_id),
+          data_json = excluded.data_json,
+          server_updated_at = excluded.server_updated_at,
+          local_updated_at = excluded.local_updated_at,
+          sync_status = 'synced',
+          is_deleted = 0
+        WHERE cached_entities.sync_status = 'synced';`,
+        [
+          entityType,
+          item.id,
+          item.id,
+          userId,
+          parentScopeId,
+          JSON.stringify(item),
+          item.updatedAt ?? nowIso,
+          nowIso,
+        ],
+      );
     }
-
-    await db.runAsync(
-      `INSERT INTO cached_entities (
-        entity_type, id, server_id, user_id, parent_scope_id,
-        data_json, server_updated_at, local_updated_at, sync_status, is_deleted
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'synced', 0)
-      ON CONFLICT(entity_type, id) DO UPDATE SET
-        server_id = excluded.server_id,
-        parent_scope_id = COALESCE(excluded.parent_scope_id, cached_entities.parent_scope_id),
-        data_json = excluded.data_json,
-        server_updated_at = excluded.server_updated_at,
-        local_updated_at = excluded.local_updated_at,
-        sync_status = 'synced',
-        is_deleted = 0;`,
-      [
-        entityType,
-        item.id,
-        item.id,
-        userId,
-        parentScopeId,
-        JSON.stringify(item),
-        item.updatedAt ?? nowIso,
-        nowIso,
-      ],
-    );
+    await db.execAsync('COMMIT;');
+  } catch (err) {
+    try {
+      await db.execAsync('ROLLBACK;');
+    } catch {
+      // Ignore rollback errors
+    }
+    throw err;
   }
 }
 
@@ -178,7 +181,7 @@ export async function getCachedEntityById<T>(
   userId: string,
   entityType: OfflineEntityType,
   id: string,
-): Promise<{ item: T; syncStatus: SyncEntityStatus } | null> {
+): Promise<{ item: T; syncStatus: SyncEntityStatus; serverUpdatedAt: string | null } | null> {
   const mappedId = (await resolveServerId(db, userId, entityType, id)) ?? id;
   const row = await db.getFirstAsync<CachedEntityRow>(
     `SELECT * FROM cached_entities
@@ -190,6 +193,7 @@ export async function getCachedEntityById<T>(
     return {
       item: JSON.parse(row.data_json) as T,
       syncStatus: row.sync_status,
+      serverUpdatedAt: row.server_updated_at,
     };
   } catch {
     return null;

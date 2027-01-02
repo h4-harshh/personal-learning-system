@@ -7,7 +7,11 @@ import { useAuthStore } from '../../../store/auth';
 import { getOfflineDb } from '../db/offline-db';
 import { getQueueCounts, getSyncMeta } from '../db/offline-repository';
 import { useSyncStore } from '../store/sync-store';
-import { processSyncQueue, type SyncCycleResult } from '../sync/sync-engine';
+import {
+  logSyncTiming,
+  processSyncQueue,
+  type SyncCycleResult,
+} from '../sync/sync-engine';
 
 let inFlightSync: Promise<SyncCycleResult | null> | null = null;
 
@@ -65,11 +69,22 @@ export async function triggerSync(options?: {
       useSyncStore.getState().bumpLocalVersion();
 
       if (result.succeeded > 0) {
-        void mobileQueryClient.invalidateQueries({ queryKey: ['tasks'] });
-        void mobileQueryClient.invalidateQueries({ queryKey: ['folders'] });
-        void mobileQueryClient.invalidateQueries({ queryKey: ['tags'] });
-        void mobileQueryClient.invalidateQueries({ queryKey: ['notes'] });
-        void mobileQueryClient.invalidateQueries({ queryKey: ['roadmaps'] });
+        const invStart = Date.now();
+        for (const entityType of result.syncedEntityTypes) {
+          if (entityType === 'task') {
+            void mobileQueryClient.invalidateQueries({ queryKey: ['tasks'] });
+          } else if (entityType === 'folder') {
+            void mobileQueryClient.invalidateQueries({ queryKey: ['folders'] });
+          } else if (entityType === 'tag') {
+            void mobileQueryClient.invalidateQueries({ queryKey: ['tags'] });
+          } else if (entityType === 'note') {
+            void mobileQueryClient.invalidateQueries({ queryKey: ['notes'] });
+          }
+        }
+        logSyncTiming('invalidate_queries', {
+          types: result.syncedEntityTypes.join(','),
+          durationMs: Date.now() - invStart,
+        });
       }
 
       if (result.stoppedOnAuthError) {

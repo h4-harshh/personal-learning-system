@@ -174,14 +174,16 @@ export function useUpdateTask() {
 
       if (!userId) throw new NetworkRequestError('Cannot update task offline without user.');
       const db = await getOfflineDb();
+      const cachedEntry = await getCachedEntityById<Task>(db, userId, 'task', id);
       const existing =
-        (await getCachedEntityById<Task>(db, userId, 'task', id))?.item ??
+        cachedEntry?.item ??
         queryClient.getQueryData<Task>(taskKeys.detail(id));
 
       if (!existing) {
         throw new NetworkRequestError('Task not available in offline cache.');
       }
 
+      const baseServerUpdatedAt = cachedEntry?.serverUpdatedAt ?? existing.updatedAt;
       const nowIso = new Date().toISOString();
       const nextStatus = input.status ?? existing.status;
       const updatedTask: Task = {
@@ -199,14 +201,14 @@ export function useUpdateTask() {
         updatedAt: nowIso,
       };
 
-      await upsertLocalEntity(db, userId, 'task', updatedTask, 'pending', null, existing.updatedAt);
+      await upsertLocalEntity(db, userId, 'task', updatedTask, 'pending', null, baseServerUpdatedAt);
       await enqueueSyncOperation(db, {
         userId,
         entityType: 'task',
         operation: 'update',
         entityId: id,
         payload: input as unknown as Record<string, unknown>,
-        baseUpdatedAt: existing.updatedAt,
+        baseUpdatedAt: baseServerUpdatedAt,
       });
       await refreshSyncStatus();
       useSyncStore.getState().bumpLocalVersion();
